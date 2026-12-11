@@ -1105,7 +1105,7 @@ GrayImage grayWindowMap(
             }
             gmean_line += gmean_stride;
         }
-	}
+    }
 
     return gmean;
 }  // grayWindowMap
@@ -4244,6 +4244,90 @@ void grayGrainInPlace(
         }
     }
 }  // grayGrain
+
+/*
+ * BGGauss:
+ * I
+ * B = BLUR(I,r)
+ * BC = WHITE(I,B) {bc = max(i,b)}
+ * BG = BLUR(BC,r)
+ * D = GRAIN(I,BG) {d = i-bg+127}
+ * O = k * D + (1 - k) * I
+ */
+GrayImage grayBGGauss(
+    GrayImage const& src,
+    int const radius,
+    float const coef)
+{
+    GrayImage dst(src);
+    grayBGGaussInPlace(dst, radius, coef);
+    return dst;
+}
+
+void grayBGGaussInPlace(
+    GrayImage& src,
+    int const radius,
+    float const coef)
+{
+    if (src.isNull())
+    {
+        return;
+    }
+
+    if ((radius > 0) && (coef != 0.0f))
+    {
+        int const w = src.width();
+        int const h = src.height();
+        unsigned char* src_line = src.data();
+        int const src_stride = src.stride();
+
+        GrayImage gmean = gaussBlur(src, radius, radius);
+        if (gmean.isNull())
+        {
+            return;
+        }
+        unsigned char* gmean_line = gmean.data();
+        int const gmean_stride = gmean.stride();
+
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                unsigned char const origin = src_line[x];
+                unsigned char const mean = gmean_line[x];
+                unsigned char const wgt = (origin < mean) ? mean : origin;
+                gmean_line[x] = wgt;
+            }
+            src_line += src_stride;
+            gmean_line += gmean_stride;
+        }
+
+        GrayImage gbg = gaussBlur(gmean, radius, radius);
+        if (gbg.isNull())
+        {
+            return;
+        }
+        unsigned char* gbg_line = gbg.data();
+        int const gbg_stride = gbg.stride();
+        gmean = GrayImage();
+
+        src_line = src.data();
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                float const origin = src_line[x];
+                float const bg = gbg_line[x];
+                float const dt = origin - bg + 127.5f;
+                float retval = coef * dt + (1.0f - coef) * origin + 0.5f;
+                retval = (retval < 0.0f) ? 0.0f : (retval < 255.0f) ? retval : 255.0f;
+                src_line[x] = (unsigned char) retval;
+            }
+            src_line += src_stride;
+            gbg_line += gbg_stride;
+        }
+    }
+}  // grayBGGauss
 
 unsigned int grayDominantaValue(
     GrayImage const& src)

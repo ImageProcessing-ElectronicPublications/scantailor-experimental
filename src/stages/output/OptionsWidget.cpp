@@ -89,6 +89,7 @@ OptionsWidget::OptionsWidget(
     thresholdMethodSelector->addItem(tr("Robust"), T_ROBUST);
     thresholdMethodSelector->addItem(tr("Grain"), T_GRAIN);
     thresholdMethodSelector->addItem(tr("GrainEM"), T_GRAINEM);
+    thresholdMethodSelector->addItem(tr("BGGauss"), T_BGGAUSS);
     thresholdMethodSelector->addItem(tr("MultiScale"), T_MSCALE);
     thresholdMethodSelector->addItem(tr("Engraving"), T_ENGRAVING);
 
@@ -111,6 +112,7 @@ OptionsWidget::OptionsWidget(
     colorFilterSelector->addItem(tr("EdgeDiv"), F_EDGEDIV);
     colorFilterSelector->addItem(tr("Robust"), F_ROBUST);
     colorFilterSelector->addItem(tr("Grain"), F_GRAIN);
+    colorFilterSelector->addItem(tr("BGGauss"), F_BGGAUSS);
     colorFilterSelector->addItem(tr("Comix"), F_COMIX);
     colorFilterSelector->addItem(tr("Engraving"), F_ENGRAVING);
     colorFilterSelector->addItem(tr("Dots 8x8"), F_DOTS8);
@@ -610,6 +612,10 @@ OptionsWidget::colorFilterGet()
         colorFilterSize->setValue(color_options.grainSize());
         colorFilterCoef->setValue(color_options.grainCoef());
         break;
+    case F_BGGAUSS:
+        colorFilterSize->setValue(color_options.bggaussSize());
+        colorFilterCoef->setValue(color_options.bggaussCoef());
+        break;
     case F_COMIX:
         colorFilterSize->setValue(color_options.comixSize());
         colorFilterCoef->setValue(color_options.comixCoef());
@@ -701,6 +707,9 @@ OptionsWidget::colorFilterSizeChanged(int value)
     case F_GRAIN:
         color_options.setGrainSize(value);
         break;
+    case F_BGGAUSS:
+        color_options.setBGgaussSize(value);
+        break;
     case F_COMIX:
         color_options.setComixSize(value);
         break;
@@ -782,6 +791,9 @@ OptionsWidget::colorFilterCoefChanged(double value)
         break;
     case F_GRAIN:
         color_options.setGrainCoef(value);
+        break;
+    case F_BGGAUSS:
+        color_options.setBGgaussCoef(value);
         break;
     case F_COMIX:
         color_options.setComixCoef(value);
@@ -970,6 +982,7 @@ OptionsWidget::thresholdDefaultButtonClicked()
     case T_EDGEDIV:
     case T_EDGEADAPT:
     case T_GRAINEM:
+    case T_BGGAUSS:
         new_radius = 5;
         new_coef = 0.75;
         break;

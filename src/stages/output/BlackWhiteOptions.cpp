@@ -280,6 +280,10 @@ BlackWhiteOptions::parseThresholdMethod(QString const& str)
     {
         return T_GRAINEM;
     }
+    else if (str == "bggauss")
+    {
+        return T_BGGAUSS;
+    }
     else if (str == "multiscale")
     {
         return T_MSCALE;
@@ -374,6 +378,9 @@ BlackWhiteOptions::formatThresholdMethod(ThresholdFilter type)
         break;
     case T_GRAINEM:
         str = "grainem";
+        break;
+    case T_BGGAUSS:
+        str = "bggauss";
         break;
     case T_MSCALE:
         str = "multiscale";

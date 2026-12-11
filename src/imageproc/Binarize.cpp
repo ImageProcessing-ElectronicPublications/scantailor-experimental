@@ -1046,6 +1046,34 @@ BinaryImage binarizeGrainEM(
     return bw_img;
 } // binarizeGrainEM
 
+/*
+ * BGGauss:
+ * I
+ * B = BLUR(I,r)
+ * BC = WHITE(I,B) {bc = max(i,b)}
+ * BG = BLUR(BC,r)
+ * D = GRAIN(I,BG) {d = i-bg+127}
+ * O = k * D + (1 - k) * I
+ */
+BinaryImage binarizeBGGauss(
+    GrayImage const& src,
+    int const radius,
+    float const k,
+    int const delta,
+    unsigned char const bound_lower,
+    unsigned char const bound_upper)
+{
+    if (src.isNull())
+    {
+        return BinaryImage();
+    }
+
+    GrayImage gray(grayBGGauss(src, radius, k));
+    BinaryImage bw_img(binarizeBiModal(gray, delta, bound_lower, bound_upper));
+
+    return bw_img;
+} // binarizeBGGauss
+
 BinaryImage binarizeMScale(
     GrayImage const& src,
     int const radius,
@@ -1080,6 +1108,155 @@ BinaryImage binarizeEngraving(
 
     GrayImage threshold_map(grayEngravingMap(src, radius, coef));
     BinaryImage bw_img(binarizeFromMap(src, threshold_map, delta, bound_lower, bound_upper));
+
+    return bw_img;
+}
+
+/*
+ * Scale3x for BW.
+ */
+BinaryImage binarizeScale3x(BinaryImage const& src)
+{
+    if (src.isNull())
+    {
+        return BinaryImage();
+    }
+
+    unsigned int const w = src.width();
+    unsigned int const h = src.height();
+    unsigned int const w3 = w + w + w;
+    unsigned int const h3 = h + h + h;
+
+    BinaryImage bw_img(w3, h3);
+    if (bw_img.isNull())
+    {
+        return BinaryImage();
+    }
+
+    uint32_t const* src_line = src.data();
+    unsigned int const src_stride = src.wordsPerLine();
+    uint32_t* bw_line = bw_img.data();
+    unsigned int const bw_stride = bw_img.wordsPerLine();
+    unsigned int const bw_stride3 = bw_stride + bw_stride + bw_stride;
+
+    uint32_t const* src_line_0 = src_line;
+    uint32_t const* src_line_2 = src_line;
+    uint32_t* bw_line_1 = bw_line + bw_stride;
+    uint32_t* bw_line_2 = bw_line_1 + bw_stride;
+    for (unsigned int y = 0; y < h; y++)
+    {
+        src_line_2 = ((y + 1) < h) ? (src_line + src_stride) : src_line;
+        for (unsigned int x = 0; x < w; x++)
+        {
+            unsigned int const x0 = (x > 0) ? (x - 1) : 0;
+            unsigned int const x2 = ((x + 1) < w) ? (x + 1) : (w - 1);
+            unsigned int const x3 = x + x + x;
+            unsigned int A, B, C, D, E, F, G, H, I;
+            unsigned int r00, r01, r02, r10, r11, r12, r20, r21, r22;
+
+
+            A = binaryGetBW(src_line_0, x0);
+            B = binaryGetBW(src_line_0, x);
+            C = binaryGetBW(src_line_0, x2);
+            D = binaryGetBW(src_line, x0);
+            E = binaryGetBW(src_line, x);
+            F = binaryGetBW(src_line, x2);
+            G = binaryGetBW(src_line_2, x0);
+            H = binaryGetBW(src_line_2, x);
+            I = binaryGetBW(src_line_2, x2);
+
+            if ((B != H) && (D != F))
+            {
+                r00 = (D == B) ? D : E;
+                r01 = (((D == B) && (E != C)) || ((F == B) && (E != A))) ? B : E;
+                r02 = (F == B) ? F : E;
+                r10 = (((D == B) && (E != G)) || ((D == H) && (E != A))) ? D : E;
+                r11 = E;
+                r12 = (((F == B) && (E != I)) || ((F == H) && (E != C))) ? F : E;
+                r20 = (D == H) ? D : E;
+                r21 = (((D == H) && (E != I)) || ((F == H) && (E != G))) ? H : E;
+                r22 = (F == H) ? F : E;
+            }
+            else
+            {
+                r00 = r01 = r02 = r10 = r11 = r12 = r20 = r21 = r22 = E;
+            }
+
+            binarySetBW(bw_line, x3, r00);
+            binarySetBW(bw_line, (x3 + 1), r01);
+            binarySetBW(bw_line, (x3 + 2), r02);
+            binarySetBW(bw_line_1, x3, r10);
+            binarySetBW(bw_line_1, (x3 + 1), r11);
+            binarySetBW(bw_line_1, (x3 + 2), r12);
+            binarySetBW(bw_line_2, x3, r20);
+            binarySetBW(bw_line_2, (x3 + 1), r21);
+            binarySetBW(bw_line_2, (x3 + 2), r22);
+        }
+        src_line_0 = src_line;
+        src_line += src_stride;
+        bw_line += bw_stride3;
+        bw_line_1 += bw_stride3;
+        bw_line_2 += bw_stride3;
+    }
+
+    return bw_img;
+}
+
+BinaryImage binarizeScale3xReduce(BinaryImage const& src)
+{
+    if (src.isNull())
+    {
+        return BinaryImage();
+    }
+
+    unsigned int const w = src.width();
+    unsigned int const h = src.height();
+    unsigned int const w3 = (w + 2) / 3;
+    unsigned int const h3 = (h + 2) / 3;
+
+    BinaryImage bw_img(w3, h3);
+    if (bw_img.isNull())
+    {
+        return BinaryImage();
+    }
+
+    uint32_t const* src_line = src.data();
+    unsigned int const src_stride = src.wordsPerLine();
+    unsigned int const src_stride3 = src_stride + src_stride + src_stride;
+    uint32_t* bw_line = bw_img.data();
+    unsigned int const bw_stride = bw_img.wordsPerLine();
+
+    uint32_t const* src_line_1 = src_line;
+    uint32_t const* src_line_2 = src_line;
+    for (unsigned int y = 0; y < h3; y++)
+    {
+        unsigned int yy = y + y + y;
+        src_line_1 = ((yy + 1) < h) ? (src_line + src_stride) : src_line;
+        src_line_2 = ((yy + 2) < h) ? (src_line_1 + src_stride) : src_line;
+        for (unsigned int x = 0; x < w3; x++)
+        {
+            unsigned int x3 = x + x + x;
+            unsigned int const x1 = ((x3 + 1) < w) ? (x3 + 1) : (w - 1);
+            unsigned int const x2 = ((x3 + 2) < w) ? (x3 + 2) : (w - 1);
+            unsigned int A, B, C, D, E, F, G, H, I;
+
+            A = binaryGetBW(src_line, x3);
+            B = binaryGetBW(src_line, x1);
+            C = binaryGetBW(src_line, x2);
+            D = binaryGetBW(src_line_1, x3);
+            E = binaryGetBW(src_line_1, x1);
+            F = binaryGetBW(src_line_1, x2);
+            G = binaryGetBW(src_line_2, x3);
+            H = binaryGetBW(src_line_2, x1);
+            I = binaryGetBW(src_line_2, x2);
+
+            unsigned int r = ((A + B + C + D + E + F + G + H + I) > 4);
+
+            binarySetBW(bw_line, x, r);
+        }
+        src_line += src_stride3;
+        bw_line += bw_stride;
+    }
 
     return bw_img;
 }

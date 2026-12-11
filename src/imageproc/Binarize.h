@@ -384,6 +384,19 @@ IMAGEPROC_EXPORT BinaryImage binarizeGrainEM(
     unsigned char upper_bound = 255);
 
 /**
+ * \brief Image prefilter BGGauss for local/global thresholding method.
+ *
+ * BGGauss, zvezdochiot 2026. "Adaptive/global document image binarization".
+ */
+IMAGEPROC_EXPORT BinaryImage binarizeBGGauss(
+    GrayImage const& src,
+    int radius = 5,
+    float k = 0.75f,
+    int delta = 0,
+    unsigned char lower_bound = 0,
+    unsigned char upper_bound = 255);
+
+/**
  * \brief Image binarization using MultiScale thresholding method.
  *
  * MultiScale thresholding method.
@@ -403,6 +416,12 @@ IMAGEPROC_EXPORT BinaryImage binarizeEngraving(
     int delta = 0,
     unsigned char lower_bound = 0,
     unsigned char upper_bound = 255);
+
+IMAGEPROC_EXPORT BinaryImage binarizeScale3x(
+    BinaryImage const& src);
+
+IMAGEPROC_EXPORT BinaryImage binarizeScale3xReduce(
+    BinaryImage const& src);
 
 } // namespace imageproc
 

@@ -100,8 +100,8 @@ public:
         std::shared_ptr<AcceleratableOperations> const& accel_ops,
         QImage const& orig_image,
         CachingFactory<imageproc::GrayImage> const& gray_orig_image_factory,
-        ZoneSet const& picture_zones,
-        ZoneSet const& fill_zones,
+        ZoneSet const& zones_picture,
+        ZoneSet const& zones_fill,
         imageproc::BinaryImage* out_auto_picture_mask = nullptr,
         imageproc::BinaryImage* out_speckles_image = nullptr,
         DebugImages* dbg = nullptr);
@@ -144,7 +144,8 @@ private:
         DebugImages* dbg);
 
     static imageproc::GrayImage detectPictures(
-        TaskStatus const& status, imageproc::GrayImage const& downscaled,
+        TaskStatus const& status,
+        imageproc::GrayImage const& downscaled,
         DebugImages* dbg);
 
     imageproc::BinaryImage estimateBinarizationMask(
@@ -153,19 +154,22 @@ private:
         DebugImages* dbg, float coef = 0.0f) const;
 
     void BinaryImageXOR(
-        imageproc::BinaryImage& bw_mask,
         imageproc::BinaryImage& bw_content,
+        imageproc::BinaryImage& mask_bw,
         imageproc::BWColor const color) const;
 
     void modifyBinarizationMask(
-        imageproc::BinaryImage& bw_mask,
         imageproc::BinaryImage& bw_content,
+        imageproc::BinaryImage& mask_bw,
         ZoneSet const& zones,
         std::function<QPointF(QPointF const&)> const& orig_to_output) const;
 
     void modifyColoredMask(
-        imageproc::BinaryImage& coloredMask,
+        imageproc::BinaryImage& mask_bw,
+        imageproc::BinaryImage& mask_colored,
+        imageproc::BinaryImage& mask_kmeans,
         ZoneSet const& zones,
+        bool pictureToDots8,
         std::function<QPointF(QPointF const&)> const& orig_to_output) const;
 
     imageproc::BinaryThreshold adjustThreshold(
@@ -207,11 +211,14 @@ private:
 
     static void morphologicalSmoothInPlace(
         imageproc::BinaryImage& img,
+        double const coef,
         std::shared_ptr<AcceleratableOperations> const& accel_ops);
 
     static void generatePatternsForAllDirections(
-        std::vector<Grid<char>>& sink, char const* const pattern,
-        int const pattern_width, int const pattern_height);
+        std::vector<Grid<char>>& sink,
+        char const* const pattern,
+        int const pattern_width,
+        int const pattern_height);
 
     static QSize calcLocalWindowSize();
 

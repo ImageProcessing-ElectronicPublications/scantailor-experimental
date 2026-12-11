@@ -1292,9 +1292,11 @@ BinaryImage hitMissReplace(
 
 
 void hitMissReplaceInPlace(
-    BinaryImage& img, BWColor const src_surroundings,
+    BinaryImage& img,
+    BWColor const src_surroundings,
     char const* const pattern,
-    int const pattern_width, int const pattern_height)
+    int const pattern_width,
+    int const pattern_height)
 {
     // It's better to have the origin at one of the replacement positions.
     // Otherwise we may miss a partially outside-of-image match because

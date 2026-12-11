@@ -70,6 +70,8 @@ public:
         , m_robustCoef(0.0)
         , m_grainSize(15)
         , m_grainCoef(0.0)
+        , m_bggaussSize(5)
+        , m_bggaussCoef(0.0)
         , m_comixSize(6)
         , m_comixCoef(0.0)
         , m_gravureSize(15)
@@ -428,6 +430,23 @@ public:
         m_grainCoef = val;
     }
 
+    int bggaussSize() const
+    {
+        return m_bggaussSize;
+    }
+    void setBGgaussSize(int val)
+    {
+        m_bggaussSize = val;
+    }
+    double bggaussCoef() const
+    {
+        return m_bggaussCoef;
+    }
+    void setBGgaussCoef(double val)
+    {
+        m_bggaussCoef = val;
+    }
+
     int comixSize() const
     {
         return m_comixSize;
@@ -568,6 +587,8 @@ private:
     double m_robustCoef;
     int m_grainSize;
     double m_grainCoef;
+    int m_bggaussSize;
+    double m_bggaussCoef;
     int m_comixSize;
     double m_comixCoef;
     int m_gravureSize;

@@ -65,6 +65,8 @@ ColorGrayscaleOptions::ColorGrayscaleOptions(QDomElement const& el)
     , m_robustCoef(el.attribute("robustCoef").toDouble())
     , m_grainSize(el.attribute("grainSize").toInt())
     , m_grainCoef(el.attribute("grainCoef").toDouble())
+    , m_bggaussSize(el.attribute("bggaussSize").toInt())
+    , m_bggaussCoef(el.attribute("bggaussCoef").toDouble())
     , m_comixSize(el.attribute("comixSize").toInt())
     , m_comixCoef(el.attribute("comixCoef").toDouble())
     , m_gravureSize(el.attribute("gravureSize").toInt())
@@ -217,6 +219,14 @@ ColorGrayscaleOptions::ColorGrayscaleOptions(QDomElement const& el)
     {
         m_grainCoef = 0.0;
     }
+    if (m_bggaussSize < 1)
+    {
+        m_bggaussSize = 5;
+    }
+    if (m_bggaussCoef < -1.0 || m_bggaussCoef > 1.0)
+    {
+        m_bggaussCoef = 0.0;
+    }
     if (m_comixSize < 1)
     {
         m_comixSize = 6;
@@ -355,6 +365,11 @@ ColorGrayscaleOptions::toXml(QDomDocument& doc, QString const& name) const
     {
         el.setAttribute("grainSize", m_grainSize);
         el.setAttribute("grainCoef", m_grainCoef);
+    }
+    if (m_bggaussCoef != 0.0)
+    {
+        el.setAttribute("bggaussSize", m_bggaussSize);
+        el.setAttribute("bggaussCoef", m_bggaussCoef);
     }
     if (m_comixCoef != 0.0)
     {
@@ -548,6 +563,14 @@ ColorGrayscaleOptions::operator==(ColorGrayscaleOptions const& other) const
         return false;
     }
     if (m_grainSize != other.m_grainSize)
+    {
+        return false;
+    }
+    if (m_bggaussCoef != other.m_bggaussCoef)
+    {
+        return false;
+    }
+    if (m_bggaussSize != other.m_bggaussSize)
     {
         return false;
     }

@@ -594,6 +594,20 @@ IMAGEPROC_EXPORT void grayGrainInPlace(
     float coef = 0.5f);
 
 /**
+ * \brief Image prefilter BGGauss for local/global thresholding method.
+ *
+ * BGGauss, zvezdochiot 2026. "Adaptive/global document image binarization".
+ */
+IMAGEPROC_EXPORT GrayImage grayBGGauss(
+    GrayImage const& src,
+    int radius = 5,
+    float coef = 0.75f);
+IMAGEPROC_EXPORT void grayBGGaussInPlace(
+    GrayImage& src,
+    int radius = 5,
+    float coef = 0.75f);
+
+/**
  * @brief Dominanta GrayImage.
  */
 IMAGEPROC_EXPORT unsigned int grayDominantaValue(

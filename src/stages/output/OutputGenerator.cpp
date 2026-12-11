@@ -157,7 +157,7 @@ void reserveBlackAndWhite(QImage& img)
 
 /**
  * Fills areas of \p mixed with pixels from \p bw_content in
- * areas where \p bw_mask is black.  Supported \p mixed image formats
+ * areas where \p mask_bw is black.  Supported \p mixed image formats
  * are Indexed8 grayscale, RGB32 and ARGB32.
  * The \p MixedPixel type is uint8_t for Indexed8 grayscale and uint32_t
  * for RGB32 and ARGB32.
@@ -166,14 +166,14 @@ template<typename MixedPixel>
 void combineMixed(
     QImage& mixed,
     BinaryImage const& bw_content,
-    BinaryImage const& bw_mask)
+    BinaryImage const& mask_bw)
 {
     MixedPixel* mixed_line = reinterpret_cast<MixedPixel*>(mixed.bits());
     int const mixed_stride = mixed.bytesPerLine() / sizeof(MixedPixel);
     uint32_t const* bw_content_line = bw_content.data();
     int const bw_content_stride = bw_content.wordsPerLine();
-    uint32_t const* bw_mask_line = bw_mask.data();
-    int const bw_mask_stride = bw_mask.wordsPerLine();
+    uint32_t const* mask_bw_line = mask_bw.data();
+    int const mask_bw_stride = mask_bw.wordsPerLine();
     int const width = mixed.width();
     int const height = mixed.height();
     uint32_t const msb = uint32_t(1) << 31;
@@ -182,7 +182,7 @@ void combineMixed(
     {
         for (int x = 0; x < width; ++x)
         {
-            if (bw_mask_line[x >> 5] & (msb >> (x & 31)))
+            if (mask_bw_line[x >> 5] & (msb >> (x & 31)))
             {
                 // B/W content.
 
@@ -205,7 +205,7 @@ void combineMixed(
         }
         mixed_line += mixed_stride;
         bw_content_line += bw_content_stride;
-        bw_mask_line += bw_mask_stride;
+        mask_bw_line += mask_bw_stride;
     }
 }
 
@@ -275,8 +275,8 @@ OutputGenerator::process(
     std::shared_ptr<AcceleratableOperations> const& accel_ops,
     QImage const& orig_image,
     CachingFactory<imageproc::GrayImage> const& gray_orig_image_factory,
-    ZoneSet const& picture_zones,
-    ZoneSet const& fill_zones,
+    ZoneSet const& zones_picture,
+    ZoneSet const& zones_fill,
     imageproc::BinaryImage* out_auto_picture_mask,
     imageproc::BinaryImage* out_speckles_image,
     DebugImages* const dbg)
@@ -376,9 +376,8 @@ OutputGenerator::process(
         BlackKmeansOptions const& black_kmeans_options = m_colorParams.blackKmeansOptions();
 
         GrayImage coloredSignificance;
-        BinaryImage colored_mask;
         QImage maybe_smoothed;
-        BinaryImage bw_mask;
+        BinaryImage mask_bw, mask_colored, mask_kmeans;
 
         metrics.setMetricBWorigin(grayMetricBW(GrayImage(transformed_image)));
         // Color filters begin
@@ -416,11 +415,11 @@ OutputGenerator::process(
             coloredDimmingFilterInPlace(maybe_smoothed, coloredSignificance);
             if ((black_white_options.dimmingColoredCoef() > 0.0) && (black_kmeans_options.coloredMaskCoef() > 0.0))
             {
-                colored_mask = binarizeBiModal(coloredSignificance, (0.5 - black_kmeans_options.coloredMaskCoef()) * 256);
+                mask_colored = binarizeBiModal(coloredSignificance, (0.5 - black_kmeans_options.coloredMaskCoef()) * 256);
             }
             else
             {
-                colored_mask = BinaryImage(transformed_image.size(), BLACK);
+                mask_colored = BinaryImage(transformed_image.size(), BLACK);
             }
             coloredSignificance = GrayImage(); // save memory
         }
@@ -451,7 +450,8 @@ OutputGenerator::process(
 
                 status.throwIfCancelled();
 
-                morphologicalSmoothInPlace(bw_content, accel_ops);
+                double morphology_coef = black_white_options.morphologyCoef();
+                morphologicalSmoothInPlace(bw_content, morphology_coef, accel_ops);
                 if (dbg)
                 {
                     dbg->add(bw_content, "edges_smoothed");
@@ -472,7 +472,7 @@ OutputGenerator::process(
                 maybeDespeckleInPlace(bw_content, m_despeckleFactor, out_speckles_image, status, dbg);
             }
 
-            bw_mask = BinaryImage(transformed_image.size(), BLACK);
+            mask_bw = BinaryImage(transformed_image.size(), BLACK);
             if (render_params.mixedOutput())
             {
                 // This block should go before the block with
@@ -481,12 +481,12 @@ OutputGenerator::process(
 
                 if (!black_white_options.autoPictureOff())
                 {
-                    bw_mask = estimateBinarizationMask(status, GrayImage(transformed_image), dbg, black_white_options.autoPictureCoef());
+                    mask_bw = estimateBinarizationMask(status, GrayImage(transformed_image), dbg, black_white_options.autoPictureCoef());
                 }
 
                 if (dbg)
                 {
-                    dbg->add(bw_mask, "bw_mask");
+                    dbg->add(mask_bw, "mask_bw");
                 }
 
                 if (out_auto_picture_mask)
@@ -501,7 +501,7 @@ OutputGenerator::process(
                     {
                         rasterOp<RopSrc>(
                             *out_auto_picture_mask, m_contentRect,
-                            bw_mask, m_contentRect.topLeft()
+                            mask_bw, m_contentRect.topLeft()
                         );
                     }
                 }
@@ -518,20 +518,20 @@ OutputGenerator::process(
 
             if (render_params.mixedOutput())
             {
-                modifyBinarizationMask(bw_mask, bw_content, picture_zones, orig_to_output);
+                modifyBinarizationMask(bw_content, mask_bw, zones_picture, orig_to_output);
 
                 if (dbg)
                 {
-                    dbg->add(bw_mask, "bw_mask with zones");
+                    dbg->add(mask_bw, "mask_bw with zones");
                 }
             }
-            modifyColoredMask(colored_mask, picture_zones, orig_to_output);
+            modifyColoredMask(mask_bw, mask_colored, mask_kmeans, zones_picture, black_white_options.pictureToDots8(), orig_to_output);
 
             if (dbg)
             {
-                dbg->add(bw_mask, "colored_mask with zones");
+                dbg->add(mask_bw, "mask_colored with zones");
             }
-            applyFillZonesInPlace(bw_content, fill_zones);
+            applyFillZonesInPlace(bw_content, zones_fill);
         }
 
         if (render_params.whiteMargins())
@@ -571,7 +571,7 @@ OutputGenerator::process(
         }
         else
         {
-            applyFillZonesInPlace(transformed_image, fill_zones);
+            applyFillZonesInPlace(transformed_image, zones_fill);
             dst = QImage(transformed_image);
 
             if (render_params.mixedOutput())
@@ -580,29 +580,29 @@ OutputGenerator::process(
                 {
                     // We don't want speckles in non-B/W areas, as they would
                     // then get visualized on the Despeckling tab.
-                    rasterOp<RopAnd<RopSrc, RopDst> >(bw_content, bw_mask);
+                    rasterOp<RopAnd<RopSrc, RopDst> >(bw_content, mask_bw);
 
                     status.throwIfCancelled();
 
                     if (dst.format() == QImage::Format_Indexed8)
                     {
-                        combineMixed<uint8_t>(dst, bw_content, bw_mask);
+                        combineMixed<uint8_t>(dst, bw_content, mask_bw);
                     }
                     else
                     {
                         assert(dst.format() == QImage::Format_RGB32
                                || dst.format() == QImage::Format_ARGB32);
 
-                        combineMixed<uint32_t>(dst, bw_content, bw_mask);
+                        combineMixed<uint32_t>(dst, bw_content, mask_bw);
                     }
-                    applyFillZonesInPlace(dst, fill_zones);
+                    applyFillZonesInPlace(dst, zones_fill);
                 }
                 else
                 {
-                    BinaryImage bw_dots = binarizeImageToDots(GrayImage(dst), bw_content, bw_mask);
+                    BinaryImage bw_dots = binarizeImageToDots(GrayImage(dst), bw_content, mask_bw);
                     dst = bw_dots.toQImage();
                     bw_content = BinaryImage(bw_dots);
-                    bw_mask = BinaryImage(dst.size(), BLACK);
+                    mask_bw = BinaryImage(dst.size(), BLACK);
                 }
             }
             else
@@ -613,6 +613,7 @@ OutputGenerator::process(
 
             status.throwIfCancelled();
         }
+        mask_bw.release(); // Save memory.
 
         // KMeans based HSV
         double mse_kmeans = 0.0;
@@ -620,17 +621,12 @@ OutputGenerator::process(
         {
             if (!m_contentRect.isEmpty() && (black_kmeans_options.kmeansCount() > 0))
             {
-                coloredMaskInPlace(transformed_image, bw_content, colored_mask);
+                coloredMaskInPlace(transformed_image, bw_content, mask_colored);
 
                 KmeansColorSpace const color_space = black_kmeans_options.kmeansColorSpace();
                 int color_space_val = 0; // HSV
                 switch (color_space)
                 {
-                case HSV:
-                {
-                    color_space_val = 0; // HSV
-                    break;
-                }
                 case HSL:
                 {
                     color_space_val = 1; // HSL
@@ -641,6 +637,7 @@ OutputGenerator::process(
                     color_space_val = 2; // YCbCr
                     break;
                 }
+                case HSV:
                 default:
                 {
                     color_space_val = 0; // HSV
@@ -652,7 +649,7 @@ OutputGenerator::process(
                     dst,
                     transformed_image,
                     bw_content,
-                    bw_mask,
+                    mask_kmeans,
                     black_kmeans_options.kmeansCount(),
                     black_kmeans_options.kmeansValueStart(),
                     color_space_val,
@@ -667,8 +664,8 @@ OutputGenerator::process(
         }
         metrics.setMetricMSEkmeans(mse_kmeans);
 
-        bw_mask.release(); // Save memory.
-        colored_mask.release(); // Save memory.
+        mask_colored.release(); // Save memory.
+        mask_kmeans.release(); // Save memory.
 
         metrics.setMetricBWdestination(grayMetricBW(GrayImage(dst)));
     }
@@ -854,16 +851,16 @@ OutputGenerator::estimateBinarizationMask(
 
 void
 OutputGenerator::BinaryImageXOR(
-    imageproc::BinaryImage& bw_mask,
     imageproc::BinaryImage& bw_content,
+    imageproc::BinaryImage& mask_bw,
     imageproc::BWColor const color) const
 {
-    uint32_t* bw_mask_line = bw_mask.data();
-    int const bw_mask_stride = bw_mask.wordsPerLine();
+    uint32_t* mask_bw_line = mask_bw.data();
+    int const mask_bw_stride = mask_bw.wordsPerLine();
     uint32_t const* bw_content_line = bw_content.data();
     int const bw_content_stride = bw_content.wordsPerLine();
-    int const width = bw_mask.width();
-    int const height = bw_mask.height();
+    int const width = mask_bw.width();
+    int const height = mask_bw.height();
     uint32_t const msb = uint32_t(1) << 31;
 
     if (color == imageproc::BWColor(BLACK))
@@ -872,16 +869,16 @@ OutputGenerator::BinaryImageXOR(
         {
             for (int x = 0; x < width; ++x)
             {
-                if ((bw_mask_line[x >> 5] & (msb >> (x & 31))) != (bw_content_line[x >> 5] & (msb >> (x & 31))))
+                if ((mask_bw_line[x >> 5] & (msb >> (x & 31))) != (bw_content_line[x >> 5] & (msb >> (x & 31))))
                 {
-                    bw_mask_line[x >> 5] |= (msb >> (x & 31));
+                    mask_bw_line[x >> 5] |= (msb >> (x & 31));
                 }
                 else
                 {
-                    bw_mask_line[x >> 5] &= ~(msb >> (x & 31));
+                    mask_bw_line[x >> 5] &= ~(msb >> (x & 31));
                 }
             }
-            bw_mask_line += bw_mask_stride;
+            mask_bw_line += mask_bw_stride;
             bw_content_line += bw_content_stride;
         }
     }
@@ -891,16 +888,16 @@ OutputGenerator::BinaryImageXOR(
         {
             for (int x = 0; x < width; ++x)
             {
-                if ((bw_mask_line[x >> 5] & (msb >> (x & 31))) != (bw_content_line[x >> 5] & (msb >> (x & 31))))
+                if ((mask_bw_line[x >> 5] & (msb >> (x & 31))) != (bw_content_line[x >> 5] & (msb >> (x & 31))))
                 {
-                    bw_mask_line[x >> 5] &= ~(msb >> (x & 31));
+                    mask_bw_line[x >> 5] &= ~(msb >> (x & 31));
                 }
                 else
                 {
-                    bw_mask_line[x >> 5] |= (msb >> (x & 31));
+                    mask_bw_line[x >> 5] |= (msb >> (x & 31));
                 }
             }
-            bw_mask_line += bw_mask_stride;
+            mask_bw_line += mask_bw_stride;
             bw_content_line += bw_content_stride;
         }
     }
@@ -908,8 +905,8 @@ OutputGenerator::BinaryImageXOR(
 
 void
 OutputGenerator::modifyBinarizationMask(
-    imageproc::BinaryImage& bw_mask,
     imageproc::BinaryImage& bw_content,
+    imageproc::BinaryImage& mask_bw,
     ZoneSet const& zones,
     std::function<QPointF(QPointF const&)> const& orig_to_output) const
 {
@@ -922,34 +919,34 @@ OutputGenerator::modifyBinarizationMask(
         if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEERASER)
         {
             QPolygonF const poly(zone.spline().transformed(orig_to_output).toPolygon());
-            PolygonRasterizer::fill(bw_mask, BLACK, poly, Qt::WindingFill);
+            PolygonRasterizer::fill(mask_bw, BLACK, poly, Qt::WindingFill);
         }
     }
 
     // Pass 2: ZONEFG
-    BinaryImageXOR(bw_mask, bw_content, WHITE);
+    BinaryImageXOR(bw_content, mask_bw, WHITE);
     for (Zone const& zone : zones)
     {
         if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEFG)
         {
             QPolygonF const poly(zone.spline().transformed(orig_to_output).toPolygon());
-            PolygonRasterizer::fill(bw_mask, WHITE, poly, Qt::WindingFill);
+            PolygonRasterizer::fill(mask_bw, WHITE, poly, Qt::WindingFill);
             PolygonRasterizer::fill(bw_content_bg, WHITE, poly, Qt::WindingFill);
         }
     }
-    BinaryImageXOR(bw_mask, bw_content, WHITE);
+    BinaryImageXOR(bw_content, mask_bw, WHITE);
 
     // Pass 3: ZONEBG
-    BinaryImageXOR(bw_mask, bw_content_bg, BLACK);
+    BinaryImageXOR(bw_content_bg, mask_bw, BLACK);
     for (Zone const& zone : zones)
     {
         if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEBG)
         {
             QPolygonF const poly(zone.spline().transformed(orig_to_output).toPolygon());
-            PolygonRasterizer::fill(bw_mask, WHITE, poly, Qt::WindingFill);
+            PolygonRasterizer::fill(mask_bw, WHITE, poly, Qt::WindingFill);
         }
     }
-    BinaryImageXOR(bw_mask, bw_content_bg, BLACK);
+    BinaryImageXOR(bw_content_bg, mask_bw, BLACK);
 
     // Pass 4: ZONEMASK
     for (Zone const& zone : zones)
@@ -957,7 +954,7 @@ OutputGenerator::modifyBinarizationMask(
         if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEMASK)
         {
             QPolygonF const poly(zone.spline().transformed(orig_to_output).toPolygon());
-            PolygonRasterizer::fill(bw_mask, BLACK, poly, Qt::WindingFill);
+            PolygonRasterizer::fill(mask_bw, BLACK, poly, Qt::WindingFill);
             PolygonRasterizer::fill(bw_content, BLACK, poly, Qt::WindingFill);
         }
     }
@@ -968,7 +965,7 @@ OutputGenerator::modifyBinarizationMask(
         if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEPAINTER)
         {
             QPolygonF const poly(zone.spline().transformed(orig_to_output).toPolygon());
-            PolygonRasterizer::fill(bw_mask, WHITE, poly, Qt::WindingFill);
+            PolygonRasterizer::fill(mask_bw, WHITE, poly, Qt::WindingFill);
         }
     }
 
@@ -978,27 +975,39 @@ OutputGenerator::modifyBinarizationMask(
         if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONECLEAN)
         {
             QPolygonF const poly(zone.spline().transformed(orig_to_output).toPolygon());
-            PolygonRasterizer::fill(bw_mask, BLACK, poly, Qt::WindingFill);
+            PolygonRasterizer::fill(mask_bw, BLACK, poly, Qt::WindingFill);
         }
     }
-    BinaryImageXOR(bw_content, bw_mask, WHITE);
+    BinaryImageXOR(mask_bw, bw_content, WHITE);
 }
 
 void
 OutputGenerator::modifyColoredMask(
-    imageproc::BinaryImage& colored_mask,
+    imageproc::BinaryImage& mask_bw,
+    imageproc::BinaryImage& mask_colored,
+    imageproc::BinaryImage& mask_kmeans,
     ZoneSet const& zones,
+    bool pictureToDots8,
     std::function<QPointF(QPointF const&)> const& orig_to_output) const
 {
     typedef PictureLayerProperty PLP;
 
+    if (pictureToDots8)
+    {
+        mask_kmeans = BinaryImage(mask_bw.size(), BLACK);;
+    }
+    else
+    {
+        mask_kmeans = BinaryImage(mask_bw);
+    }
     // Pass 1: ZONENOKMEANS
     for (Zone const& zone : zones)
     {
         if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONENOKMEANS)
         {
             QPolygonF const poly(zone.spline().transformed(orig_to_output).toPolygon());
-            PolygonRasterizer::fill(colored_mask, WHITE, poly, Qt::WindingFill);
+            PolygonRasterizer::fill(mask_colored, WHITE, poly, Qt::WindingFill);
+            PolygonRasterizer::fill(mask_kmeans, WHITE, poly, Qt::WindingFill);
         }
     }
 }
@@ -1120,9 +1129,10 @@ OutputGenerator::smoothToGrayscale(
     int const h = src.height();
     int const min_dim = (w < h) ? w : h;
     float const dpi = (float) min_dim / 5.41f; /* 5.41in - average width of book pages */
+    float const dpi_k = dpi / 300.0f;
 
-    int const window = (int) (3.0f + morphology_coef * (0.85f + 0.012f * dpi));
-    int const degree = (int) (1.0f + morphology_coef * (2.25f + 0.00184f * dpi));
+    int const window = (int) (2.0f + morphology_coef * (1.85f + 3.6f * dpi_k));
+    int const degree = (int) (1.0f + morphology_coef * (2.25f + 0.55f * dpi_k));
 
     return accel_ops->savGolFilter(GrayImage(src), QSize(window, window), degree, degree);
 }
@@ -1143,10 +1153,12 @@ OutputGenerator::smoothSavGol(
         int const h = src.height();
         int const min_dim = (w < h) ? w : h;
         int const morphology_coef = (coef < 0.0) ? -coef : coef;
-        float const dpi = (float) min_dim / 5.41f * radius; /* 5.41in - average width of book pages */
+        float const dpi = (float) min_dim / 5.41f; /* 5.41in - average width of book pages */
+        float const dpi_k = dpi / 300.0f;
+        float const dpi_kr = dpi_k * radius;
 
-        int const window = (int) (3.0f + morphology_coef * (0.85f + 0.012f * dpi));
-        int const degree = (int) (1.0f + morphology_coef * (2.25f + 0.00184f * dpi));
+        int const window = (int) (2.0f + morphology_coef * (1.85f + 3.6f * dpi_kr));
+        int const degree = (int) (1.0f + morphology_coef * (2.25f + 0.55f * dpi_kr));
 
         return savGolFilter(GrayImage(src), QSize(window, window), degree, degree);
     }
@@ -1310,6 +1322,11 @@ OutputGenerator::binarize(QImage const& image, BinaryImage const& mask) const
             binarized = binarizeGrainEM(gray, radius, threshold_coef, threshold_delta, bound_lower, bound_upper);
             break;
         }
+        case T_BGGAUSS:
+        {
+            binarized = binarizeBGGauss(gray, radius, threshold_coef, threshold_delta, bound_lower, bound_upper);
+            break;
+        }
         case T_MSCALE:
         {
             binarized = binarizeMScale(gray, radius, threshold_coef, threshold_delta, bound_lower, bound_upper);
@@ -1436,6 +1453,8 @@ OutputGenerator::colored(
 
         grayGrainInPlace(gout, color_options.grainSize(), color_options.grainCoef());
 
+        grayBGGaussInPlace(gout, color_options.bggaussSize(), color_options.bggaussCoef());
+
         grayComixInPlace(gout, color_options.comixSize(), color_options.comixCoef());
 
         grayGravureInPlace(gout, color_options.gravureSize(), color_options.gravureCoef());
@@ -1550,9 +1569,19 @@ OutputGenerator::maybeDespeckleInPlace(
 void
 OutputGenerator::morphologicalSmoothInPlace(
     BinaryImage& bin_img,
+    double const coef,
     std::shared_ptr<AcceleratableOperations> const& accel_ops)
 {
     std::vector<Grid<char>> patterns;
+
+    int const w = bin_img.width();
+    int const h = bin_img.height();
+    int const min_dim = (w < h) ? w : h;
+    float const dpi = (float) min_dim / 5.41f; /* 5.41in - average width of book pages */
+    float const dpi_k = dpi / 300.0f;
+
+    unsigned int sized = (int)(coef * dpi_k + 0.5);
+    unsigned int sizem = 3 + sized + sized;
 
     // When removing black noise, remove small ones first.
 
@@ -1622,7 +1651,13 @@ OutputGenerator::morphologicalSmoothInPlace(
         generatePatternsForAllDirections(patterns, pattern, 3, 3);
     }
 
-    accel_ops->hitMissReplaceInPlace(bin_img, WHITE, patterns);
+    BinaryImage bin_img_x3 = binarizeScale3x(bin_img);
+    BinaryImage bin_img_x3o(openBrick(bin_img_x3, QSize(sizem, sizem)));
+    bin_img_x3 = closeBrick(bin_img_x3o, QSize(sizem, sizem));
+    bin_img_x3o.release(); // Save memory.
+    accel_ops->hitMissReplaceInPlace(bin_img_x3, WHITE, patterns);
+    bin_img = binarizeScale3xReduce(bin_img_x3);
+    bin_img_x3.release(); // Save memory.
 }
 
 void
