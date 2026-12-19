@@ -63,38 +63,121 @@ jobs:
         file scantailor-experimental* || true
         
   build-macos:
-    runs-on: macos-latest
-    
+    runs-on: macos-15
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      
-    - name: Install dependencies via Homebrew
-      run: |
-        brew update
-        brew install \
-          cmake \
-          ninja \
-          eigen \
-          boost \
-          qt6 \
-          jpeg \
-          libpng \
-          libtiff \
-          opencv
-          
-    - name: Configure CMake
-      run: |
-        cmake -B build \
-          -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_PREFIX_PATH="$(brew --prefix qt6)" \
-          -DST_USE_QT6=ON \
-          -DEIGEN3_INCLUDE_DIR="$(brew --prefix eigen)/include/eigen3" \
-          -G Ninja
-          
-    - name: Build
-      run: cmake --build build --parallel $(sysctl -n hw.ncpu)
-      
+      - uses: actions/checkout@v4
+
+      - name: Install Qt (official)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          host: 'mac'
+          arch: 'clang_64'
+          cache: true
+
+      - name: Patch Qt FindWrapOpenGL to remove AGL
+        run: |
+          python3 - <<'PY'
+          import os, re
+          p = os.path.join(os.environ["QT_ROOT_DIR"], "lib/cmake/Qt6/FindWrapOpenGL.cmake")
+          s = open(p).read()
+          s = re.sub(
+              r'\s*find_library\(WrapOpenGL_AGL NAMES AGL\).*?target_link_libraries\(WrapOpenGL::WrapOpenGL INTERFACE \$\{__opengl_agl_fw_path\}\)',
+              '',
+              s,
+              flags=re.S
+          )
+          open(p, "w").write(s)
+          print("AGL block removed:", "WrapOpenGL_AGL" not in open(p).read())
+          PY
+
+      - name: Install dependencies
+        run: brew install cmake ninja eigen@3 boost libtiff jpeg-turbo libpng webp
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -D CMAKE_BUILD_TYPE=Release \
+            -D CMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -D ST_USE_QT6=ON \
+            -D ENABLE_OPENCL:BOOL=OFF \
+            -D ENABLE_OPENGL:BOOL=ON \
+            -D ST_NO_TESTS=OFF \
+            -D CMAKE_CXX_STANDARD=17 \
+            -D CMAKE_CXX_STANDARD_REQUIRED=ON \
+            -D CMAKE_PREFIX_PATH="$QT_ROOT_DIR;$(brew --prefix eigen@3);$(brew --prefix boost)"
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Collect app bundle (skip cmake install)
+        run: |
+          APP=$(find build -name "scantailor-experimental.app" -type d | head -1)
+          mkdir -p install
+          cp -R "$APP" install/
+
+      - name: Deploy Qt plugins
+        run: |
+          APP=$(find install -name "*.app" -type d | head -1)
+          "$QT_ROOT_DIR/bin/macdeployqt" "$APP" -always-overwrite \
+            -libpath="$(brew --prefix webp)/lib" \
+            -libpath="$(brew --prefix libtiff)/lib"
+
+      - name: Bundle libsharpyuv (missed by macdeployqt)
+        run: |
+          APP=$(find install -name "*.app" -type d | head -1)
+          SRC="$(brew --prefix webp)/lib/libsharpyuv.0.dylib"
+          ls -l "$SRC"
+          cp -L "$SRC" "$APP/Contents/Frameworks/libsharpyuv.0.dylib"
+          chmod u+w "$APP/Contents/Frameworks/libsharpyuv.0.dylib"
+          install_name_tool -id "@rpath/libsharpyuv.0.dylib" "$APP/Contents/Frameworks/libsharpyuv.0.dylib"
+          codesign --force --sign - "$APP/Contents/Frameworks/libsharpyuv.0.dylib"
+          # re-sign the whole bundle so the seal covers the new file
+          codesign --force --deep --sign - "$APP"
+
+      - name: Verify bundle
+        run: |
+          APP=$(find install -name "*.app" -type d | head -1)
+          test -f "$APP/Contents/Frameworks/libsharpyuv.0.dylib" || { echo "libsharpyuv not bundled"; exit 1; }
+          find "$APP" -type f | while read -r f; do
+            file "$f" | grep -q Mach-O || continue
+            if otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -E '^(/opt/homebrew|/usr/local)'; then
+              echo "Hardcoded Homebrew path in $f"; exit 1
+            fi
+            minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2; exit}')
+            echo "$minos  $f"
+            major=${minos%%.*}
+            if [ -n "$major" ] && [ "$major" -gt 15 ]; then
+              echo "minos $minos is too new: $f"; exit 1
+            fi
+          done
+
+      - name: Smoke test launch
+        run: |
+          APP=$(find install -name "*.app" -type d | head -1)
+          QT_QPA_PLATFORM=offscreen "$APP/Contents/MacOS/scantailor-experimental" > run.log 2>&1 &
+          pid=$!
+          sleep 5
+          if ! kill -0 $pid 2>/dev/null; then
+            echo "App exited early:"; cat run.log; exit 1
+          fi
+          kill $pid
+
+      - name: Package DMG
+        run: |
+          APP=$(find install -name "*.app" -type d | head -1)
+          mkdir -p dmg-temp
+          cp -R "$APP" dmg-temp/
+          ln -s /Applications dmg-temp/Applications
+          hdiutil create -volname "ScanTailor Experimental" \
+            -srcfolder dmg-temp -ov -format UDZO \
+            scantailor-experimental_arm64.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scantailor-macos-arm64-dmg
+          path: scantailor-experimental_arm64.dmg
+
   build-windows:
     runs-on: windows-latest
     
