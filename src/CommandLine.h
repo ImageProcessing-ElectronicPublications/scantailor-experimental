@@ -92,6 +92,14 @@ public:
         return contains("scaling-factor");
     }
 
+    bool hasThreads() const
+    {
+        return m_options.contains("threads");
+    }
+    QString threads() const
+    {
+        return m_options.value("threads");
+    }
     bool hasHelp() const
     {
         return contains("help");

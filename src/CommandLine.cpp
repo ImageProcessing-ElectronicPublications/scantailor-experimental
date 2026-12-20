@@ -73,6 +73,7 @@ CommandLine::parseCli(QStringList const& argv)
     shortMap["l"] = "layout";
     shortMap["ld"] = "layout-direction";
     shortMap["o"] = "output-project";
+    shortMap["j"] = "threads";
 
     // skip first argument (scantailor)
     for (int i=1; i<argv.size(); i++)
@@ -254,6 +255,8 @@ CommandLine::printHelp()
     std::cout << "\t--start-filter=<1...6>\t\t\t-- default: 1" << "\n";
     std::cout << "\t--end-filter=<1...6>\t\t\t-- default: 6" << "\n";
     std::cout << "\t--output-project=, -o=<project_name>" << "\n";
+    std::cout << "\t--threads=, -j=<n|auto>\t\t\t-- process n pages at the same time; auto: one page for each processor core;" << "\n";
+    std::cout << "\t\t\t\t\t\t   each page needs its own memory; at most one page for each core. default: 1" << "\n";
     std::cout << "\t--stylesheet=<path_to_stylesheets.qss>" << "\n";
     std::cout << "\n";
 }

@@ -21,6 +21,13 @@
 #include <vector>
 #include <iostream>
 #include <assert.h>
+#include <algorithm>
+#include <atomic>
+#include <exception>
+#include <functional>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
 
 
 #include <QCoreApplication>
@@ -32,6 +39,7 @@
 #include <QtCore/QMap>
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
+#include <QThread>
 #include <QtCore/QDebug>
 #include <QtCore/QTextStream>
 #include <QtCore/QStringList>
@@ -261,6 +269,93 @@ ConsoleBatch::createCompositeTask(
 
 
 // process the image vector **images** and save output to **output_dir**
+// The first exception stops the start of new pages, and the other workers finish their current pages before it goes on.
+static void
+runPages(int const count, int const threads, std::function<void(int)> const& process_page)
+{
+    if (threads <= 1 || count <= 1)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            process_page(i);
+        }
+        return;
+    }
+
+    std::atomic<int> next(0);
+    std::atomic<bool> stop(false);
+    std::exception_ptr error;
+    std::mutex error_mutex;
+    std::vector<std::thread> workers;
+    auto const join_all = [&]()
+    {
+        for (std::thread& worker : workers)
+        {
+            worker.join();
+        }
+    };
+    try
+    {
+        for (int t = 0; t < std::min(threads, count); ++t)
+        {
+            workers.emplace_back([&]()
+            {
+                for (int i = next++; i < count && !stop; i = next++)
+                {
+                    try
+                    {
+                        process_page(i);
+                    }
+                    catch (...)
+                    {
+                        std::lock_guard<std::mutex> const lock(error_mutex);
+                        if (!error)
+                        {
+                            error = std::current_exception();
+                        }
+                        stop = true;
+                    }
+                }
+            });
+        }
+    }
+    catch (...)
+    {
+        // Without the join, the destructor of a running std::thread stops the program.
+        stop = true;
+        join_all();
+        throw;
+    }
+    join_all();
+    if (error)
+    {
+        std::rethrow_exception(error);
+    }
+}
+
+static int
+threadCount(CommandLine const& cli)
+{
+    if (!cli.hasThreads())
+    {
+        return 1;
+    }
+    // As in the GUI, the limit is the number of processor cores, and one thread on 32-bit builds, because the pages need much memory.
+    int const max_threads = sizeof(void*) > 4 ? std::max(1, QThread::idealThreadCount()) : 1;
+    QString const value = cli.threads();
+    if (value == QLatin1String("auto"))
+    {
+        return max_threads;
+    }
+    bool ok = false;
+    int const threads = value.toInt(&ok);
+    if (!ok || threads < 1)
+    {
+        throw std::runtime_error("Error: --threads needs a number of 1 or more, or auto, as in --threads=4.");
+    }
+    return std::min(threads, max_threads);
+}
+
 void
 ConsoleBatch::process()
 {
@@ -284,6 +379,8 @@ ConsoleBatch::process()
         endFilterIdx = ef;
     }
 
+    int const threads = threadCount(cli);
+
     for (int j=startFilterIdx; j<=endFilterIdx; j++)
     {
         if (cli.isVerbose())
@@ -291,14 +388,20 @@ ConsoleBatch::process()
 
         PageSequence page_sequence = m_ptrPages->toPageSequence(PAGE_VIEW);
         setupFilter(j, page_sequence.selectAll());
-        for (unsigned i=0; i<page_sequence.numPages(); i++)
+        std::mutex mutex;
+        runPages(int(page_sequence.numPages()), threads, [&](int const i)
         {
-            PageInfo page = page_sequence.pageAt(i);
-            if (cli.isVerbose())
-                std::cout << "\tProcessing: " << page.imageId().filePath().toLocal8Bit().constData() << "\n";
-            BackgroundTaskPtr bgTask = createCompositeTask(page, j);
+            PageInfo const page = page_sequence.pageAt(i);
+            BackgroundTaskPtr bgTask;
+            {
+                // createCompositeTask() changes the debug member, and the output lines must not mix.
+                std::lock_guard<std::mutex> const lock(mutex);
+                if (cli.isVerbose())
+                    std::cout << "\tProcessing: " << page.imageId().filePath().toLocal8Bit().constData() << "\n";
+                bgTask = createCompositeTask(page, j);
+            }
             (*bgTask)();
-        }
+        });
     }
 }
 
