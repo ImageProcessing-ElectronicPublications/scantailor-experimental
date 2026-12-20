@@ -84,7 +84,7 @@ IF(ENABLE_OPENCL)
         INSTALL(TARGETS opencl_plugin LIBRARY DESTINATION lib/scantailor-experimental)
     ENDIF()
 
-    IF(NOT STE_NO_TESTS STREQUAL "ON")
+    IF(NOT ST_NO_TESTS STREQUAL "ON")
         ADD_SUBDIRECTORY(tests)
     ENDIF()
 ENDIF()
