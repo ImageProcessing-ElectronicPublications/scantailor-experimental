@@ -87,7 +87,10 @@ public:
 
     bool hasMargins() const;
     bool hasAlignment() const;
-    bool hasOutputDpi() const;
+    bool hasScalingFactor() const
+    {
+        return contains("scaling-factor");
+    }
 
     bool hasHelp() const
     {
@@ -170,14 +173,9 @@ public:
     {
         return m_colorMode;
     }
-    RelativeMargins getMargins() const
-    {
-        return m_margins;
-    }
-    page_layout::Alignment getAlignment() const
-    {
-        return m_alignment;
-    }
+    // The page keeps each margin and alignment value that the user did not give.
+    RelativeMargins applyMargins(RelativeMargins margins) const;
+    page_layout::Alignment applyAlignment(page_layout::Alignment alignment) const;
     Despeckle::Level getContentDetection() const
     {
         return m_contentDetection;
@@ -207,7 +205,14 @@ public:
         return m_endFilterIdx;
     }
     //output::DewarpingMode getDewarpingMode() const { return m_dewarpingMode; }
-    //output::DespeckleLevel getDespeckleLevel() const { return m_despeckleLevel; }
+    output::DespeckleLevel getDespeckleLevel() const
+    {
+        return m_despeckleLevel;
+    }
+    double getScalingFactor() const
+    {
+        return m_scalingFactor;
+    }
     //output::DepthPerception getDepthPerception() const { return m_depthPerception; }
 
     bool help()
@@ -248,8 +253,6 @@ private:
     page_split::LayoutType m_layoutType;
     Qt::LayoutDirection m_layoutDirection;
     output::ColorParams::ColorMode m_colorMode;
-    RelativeMargins m_margins;
-    page_layout::Alignment m_alignment;
     Despeckle::Level m_contentDetection;
     QRectF m_contentRect;
     Orientation m_orientation;
@@ -258,7 +261,8 @@ private:
     int m_startFilterIdx;
     int m_endFilterIdx;
     //output::DewarpingMode m_dewarpingMode;
-    //output::DespeckleLevel m_despeckleLevel;
+    output::DespeckleLevel m_despeckleLevel;
+    double m_scalingFactor;
     //output::DepthPerception m_depthPerception;
 
     void parseCli(QStringList const& argv);
@@ -267,8 +271,6 @@ private:
     page_split::LayoutType fetchLayoutType();
     output::ColorParams::ColorMode fetchColorMode();
     Qt::LayoutDirection fetchLayoutDirection();
-    RelativeMargins fetchMargins();
-    page_layout::Alignment fetchAlignment();
     Despeckle::Level fetchContentDetection();
     QRectF fetchContentRect();
     Orientation fetchOrientation();
@@ -278,7 +280,8 @@ private:
     int fetchStartFilterIdx();
     int fetchEndFilterIdx();
     //output::DewarpingMode fetchDewarpingMode();
-    //output::DespeckleLevel fetchDespeckleLevel();
+    output::DespeckleLevel fetchDespeckleLevel();
+    double fetchScalingFactor();
     //output::DepthPerception fetchDepthPerception();
 };
 
