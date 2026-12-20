@@ -16,7 +16,7 @@ permissions:
 # A new push to the same branch or PR stops the run that is now out of date.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   version:
@@ -29,6 +29,8 @@ jobs:
         id: v
         run: |
           version=$(sed -n 's/^#define VERSION "\([^"]*\)".*/\1/p' src/version.h)
+          # An empty version gives package names without a version, so the job stops.
+          [ -n "$version" ] || { echo "::error::src/version.h has no VERSION"; exit 1; }
           echo "version.h: $version"
           if [ "${GITHUB_REF_TYPE}" = tag ]; then
             # A test tag can add a suffix, for example 1.2026.12.12-rc1, but the start must be the version of the code.
@@ -87,7 +89,7 @@ jobs:
         ls -la build/scantailor-experimental build/scantailor-experimental-cli build/opencl_plugin.so build/libopencl_plugin.so 2>/dev/null || true
         QT_QPA_PLATFORM=offscreen build/scantailor-experimental-cli --help > help.txt 2>&1 || true
         head -5 help.txt
-        test -s help.txt
+        grep -qi usage help.txt
 
     - name: Make the deb package
       if: matrix.qt == 6
@@ -108,7 +110,7 @@ jobs:
       run: |
         sudo apt-get install -y ./packages/*.deb
         QT_QPA_PLATFORM=offscreen scantailor-experimental-cli --help > help.txt 2>&1 || true
-        test -s help.txt
+        grep -qi usage help.txt
 
     - uses: actions/upload-artifact@v4
       if: matrix.qt == 6
@@ -322,7 +324,7 @@ jobs:
         # The PATH of MSYS2 can hide a missing DLL, so the test runs with the Windows system folders only.
         PATH=/c/Windows/system32:/c/Windows "$out/scantailor-experimental-cli.exe" --help > help.txt 2>&1 || true
         head -5 help.txt
-        test -s help.txt
+        grep -qi usage help.txt
 
     - name: Make the packages
       run: |
@@ -366,8 +368,13 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           ls -l packages
-          # A release that the maintainer made before the build keeps its text and its state.
-          if ! gh release view "$TAG" > /dev/null 2>&1; then
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # A published release has the packages of the maintainer, so the job does not change it.
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then
+              echo "::notice::The release $TAG is published, so the job does not add packages to it."
+              exit 0
+            fi
+          else
             gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "Packages of version $TAG."
           fi
           gh release upload "$TAG" packages/* --clobber
