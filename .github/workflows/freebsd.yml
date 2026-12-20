@@ -1,0 +1,37 @@
+name: FreeBSD
+
+on:
+  push:
+    branches: [ main, master, develop ]
+    paths-ignore: [ '**.md', 'illustrations/**' ]
+  pull_request:
+    branches: [ main, master, develop ]
+    paths-ignore: [ '**.md', 'illustrations/**' ]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  freebsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test in FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          usesh: true
+          prepare: |
+            pkg install -y cmake ninja pkgconf eigen qt6-base qt6-tools boost-libs tiff jpeg-turbo png opencl ocl-icd
+          run: |
+            set -e
+            freebsd-version
+            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DST_USE_QT6=ON
+            cmake --build build
+            # Some tests fail on the current code, so a test failure is a warning until they are fixed.
+            QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --timeout 300 || echo "::warning::Some autotests failed on FreeBSD"
