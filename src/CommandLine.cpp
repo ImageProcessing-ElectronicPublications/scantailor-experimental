@@ -34,6 +34,7 @@
 #include "ImageMetadata.h"
 #include "stages/page_split/LayoutType.h"
 #include "stages/page_layout/Settings.h"
+#include "stages/output/Settings.h"
 #include "RelativeMargins.h"
 #include "Despeckle.h"
 
@@ -185,8 +186,6 @@ CommandLine::setup()
     m_layoutType = fetchLayoutType();
     m_layoutDirection = fetchLayoutDirection();
     m_colorMode = fetchColorMode();
-    m_margins = fetchMargins();
-    m_alignment = fetchAlignment();
     m_contentDetection = fetchContentDetection();
     m_contentRect = fetchContentRect();
     m_orientation = fetchOrientation();
@@ -194,6 +193,8 @@ CommandLine::setup()
     m_deskewAngle = fetchDeskewAngle();
     m_startFilterIdx = fetchStartFilterIdx();
     m_endFilterIdx = fetchEndFilterIdx();
+    m_despeckleLevel = fetchDespeckleLevel();
+    m_scalingFactor = fetchScalingFactor();
 }
 
 
@@ -237,7 +238,7 @@ CommandLine::printHelp()
     std::cout << "\t--content-box=<<left_offset>x<top_offset>:<width>x<height>>" << "\n";
     std::cout << "\t\t\t\t\t\t-- if set the content detection is se to manual mode" << "\n";
     std::cout << "\t\t\t\t\t\t   example: --content-box=100x100:1500x2500" << "\n";
-    std::cout << "\t--margins=<number>\t\t\t-- sets left, top, right and bottom margins to same number." << "\n";
+    std::cout << "\t--margins=<number>\t\t\t-- sets left, top, right and bottom margins in percent." << "\n";
     std::cout << "\t\t--margins-left=<number>" << "\n";
     std::cout << "\t\t--margins-right=<number>" << "\n";
     std::cout << "\t\t--margins-top=<number>" << "\n";
@@ -245,20 +246,12 @@ CommandLine::printHelp()
     std::cout << "\t--alignment=center\t\t\t-- sets vertical and horizontal alignment to center" << "\n";
     std::cout << "\t\t--alignment-vertical=<top|center|bottom>" << "\n";
     std::cout << "\t\t--alignment-horizontal=<left|center|right>" << "\n";
-    std::cout << "\t--dpi=<number>\t\t\t\t-- sets x and y dpi. default: 600" << "\n";
-    std::cout << "\t\t--dpi-x=<number>" << "\n";
-    std::cout << "\t\t--dpi-y=<number>" << "\n";
-    std::cout << "\t--output-dpi=<number>\t\t\t-- sets x and y output dpi. default: 600" << "\n";
-    std::cout << "\t\t--output-dpi-x=<number>" << "\n";
-    std::cout << "\t\t--output-dpi-y=<number>" << "\n";
+    std::cout << "\t--scaling-factor=<1.0...4.0>\t\t-- output size relative to the input. default: 1.0" << "\n";
     std::cout << "\t--color-mode=<black_and_white|color_grayscale|mixed>\n\t\t\t\t\t\t-- default: black_and_white" << "\n";
     std::cout << "\t--white-margins\t\t\t\t-- default: false" << "\n";
-    std::cout << "\t--normalize-illumination\t\t-- default: false" << "\n";
     std::cout << "\t--threshold=<n>\t\t\t\t-- n<0 thinner, n>0 thicker; default: 0" << "\n";
     std::cout << "\t--despeckle=<off|cautious|normal|aggressive>\n\t\t\t\t\t\t-- default: normal" << "\n";
-    std::cout << "\t--dewarping=<off|auto>\t\t\t-- default: off" << "\n";
-    std::cout << "\t--depth-perception=<1.0...3.0>\t\t-- default: 2.0" << "\n";
-    std::cout << "\t--start-filter=<1...6>\t\t\t-- default: 4" << "\n";
+    std::cout << "\t--start-filter=<1...6>\t\t\t-- default: 1" << "\n";
     std::cout << "\t--end-filter=<1...6>\t\t\t-- default: 6" << "\n";
     std::cout << "\t--output-project=, -o=<project_name>" << "\n";
     std::cout << "\t--stylesheet=<path_to_stylesheets.qss>" << "\n";
@@ -312,13 +305,12 @@ CommandLine::fetchColorMode()
 
 
 RelativeMargins
-CommandLine::fetchMargins()
+CommandLine::applyMargins(RelativeMargins margins) const
 {
-    RelativeMargins margins(page_layout::Settings::defaultHardMargins());
-
+    // The GUI shows the margins in percent, so the CLI uses the same unit.
     if (m_options.contains("margins"))
     {
-        double m = m_options["margins"].toDouble();
+        double const m = m_options["margins"].toDouble() / 100.0;
         margins.setTop(m);
         margins.setBottom(m);
         margins.setLeft(m);
@@ -326,22 +318,20 @@ CommandLine::fetchMargins()
     }
 
     if (m_options.contains("margins-left"))
-        margins.setLeft(m_options["margins-left"].toFloat());
+        margins.setLeft(m_options["margins-left"].toDouble() / 100.0);
     if (m_options.contains("margins-right"))
-        margins.setRight(m_options["margins-right"].toFloat());
+        margins.setRight(m_options["margins-right"].toDouble() / 100.0);
     if (m_options.contains("margins-top"))
-        margins.setTop(m_options["margins-top"].toFloat());
+        margins.setTop(m_options["margins-top"].toDouble() / 100.0);
     if (m_options.contains("margins-bottom"))
-        margins.setBottom(m_options["margins-bottom"].toFloat());
+        margins.setBottom(m_options["margins-bottom"].toDouble() / 100.0);
 
     return margins;
 }
 
 page_layout::Alignment
-CommandLine::fetchAlignment()
+CommandLine::applyAlignment(page_layout::Alignment alignment) const
 {
-    page_layout::Alignment alignment(page_layout::Alignment::TOP, page_layout::Alignment::HCENTER);
-
     if (m_options.contains("alignment"))
     {
         alignment.setVertical(page_layout::Alignment::VCENTER);
@@ -481,6 +471,45 @@ CommandLine::fetchEndFilterIdx()
     return m_options["end-filter"].toInt() - 1;
 }
 
+output::DespeckleLevel
+CommandLine::fetchDespeckleLevel()
+{
+    if (!hasDespeckle())
+        return output::DESPECKLE_NORMAL;
+
+    output::DespeckleLevel const level = output::despeckleLevelFromString(m_options["despeckle"].toLower());
+    // A custom level needs a factor, and the CLI has no option for it.
+    if (level == output::DESPECKLE_CUSTOM)
+    {
+        // The GUI ignores a bad CLI value, as it did before.
+        if (isGui())
+            return output::DESPECKLE_NORMAL;
+        std::cout << "Wrong despeckle " << m_options["despeckle"].toLocal8Bit().constData() << "\n";
+        exit(1);
+    }
+
+    return level;
+}
+
+double
+CommandLine::fetchScalingFactor()
+{
+    if (!hasScalingFactor())
+        return output::Settings::defaultScalingFactor();
+
+    bool ok = false;
+    double const factor = m_options["scaling-factor"].toDouble(&ok);
+    if (!ok || factor < output::Settings::minScalingFactor() || factor > output::Settings::maxScalingFactor())
+    {
+        if (isGui())
+            return output::Settings::defaultScalingFactor();
+        std::cout << "Wrong scaling factor " << m_options["scaling-factor"].toLocal8Bit().constData() << "\n";
+        exit(1);
+    }
+
+    return factor;
+}
+
 #if 0
 output::DewarpingMode
 CommandLine::fetchDewarpingMode()
@@ -489,15 +518,6 @@ CommandLine::fetchDewarpingMode()
         return output::DewarpingMode::OFF;
 
     return output::DewarpingMode(m_options["dewarping"].toLower());
-}
-
-output::DespeckleLevel
-CommandLine::fetchDespeckleLevel()
-{
-    if (!hasDespeckle())
-        return output::DESPECKLE_NORMAL;
-
-    return output::despeckleLevelFromString(m_options["despeckle"]);
 }
 
 output::DepthPerception
@@ -531,12 +551,3 @@ CommandLine::hasAlignment() const
           );
 }
 
-bool
-CommandLine::hasOutputDpi() const
-{
-    return(
-              m_options.contains("output-dpi") ||
-              m_options.contains("output-dpi-x") ||
-              m_options.contains("output-dpi-y")
-          );
-}

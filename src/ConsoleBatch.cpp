@@ -265,8 +265,7 @@ ConsoleBatch::process()
         startFilterIdx = sf;
     }
 
-    //int endFilterIdx = m_ptrStages->outputFilterIdx();
-    int endFilterIdx = m_ptrStages->selectContentFilterIdx();
+    int endFilterIdx = m_ptrStages->outputFilterIdx();
     if (cli.hasEndFilterIdx())
     {
         unsigned int ef = cli.getEndFilterIdx();
@@ -314,12 +313,10 @@ ConsoleBatch::setupFilter(int idx, std::set<PageId> allPages)
         setupDeskew(allPages);
     else if (idx == m_ptrStages->selectContentFilterIdx())
         setupSelectContent(allPages);
-#if 0
     else if (idx == m_ptrStages->pageLayoutFilterIdx())
         setupPageLayout(allPages);
     else if (idx == m_ptrStages->outputFilterIdx())
         setupOutput(allPages);
-#endif
 }
 
 
@@ -425,7 +422,6 @@ ConsoleBatch::setupSelectContent(std::set<PageId> allPages)
     }
 }
 
-#if 0
 void
 ConsoleBatch::setupPageLayout(std::set<PageId> allPages)
 {
@@ -437,11 +433,10 @@ ConsoleBatch::setupPageLayout(std::set<PageId> allPages)
         PageId page = *i;
 
         // PAGE LAYOUT FILTER
-        page_layout::Alignment alignment = cli.getAlignment();
         if (cli.hasMargins())
-            page_layout->getSettings()->setHardMarginsMM(page, cli.getMargins());
+            page_layout->getSettings()->setHardMargins(page, cli.applyMargins(page_layout->getSettings()->getHardMargins(page)));
         if (cli.hasAlignment())
-            page_layout->getSettings()->setPageAlignment(page, alignment);
+            page_layout->getSettings()->setPageAlignment(page, cli.applyAlignment(page_layout->getSettings()->getPageAlignment(page)));
     }
 }
 
@@ -452,35 +447,31 @@ ConsoleBatch::setupOutput(std::set<PageId> allPages)
     IntrusivePtr<output::Filter> output = m_ptrStages->outputFilter();
     CommandLine const& cli = CommandLine::get();
 
+    // The scaling factor is one value for all pages, as in the GUI.
+    if (cli.hasScalingFactor())
+        output->getSettings()->setScalingFactor(cli.getScalingFactor());
+
     for (std::set<PageId>::iterator i=allPages.begin(); i!=allPages.end(); i++)
     {
         PageId page = *i;
 
         // OUTPUT FILTER
         output::Params params(output->getSettings()->getParams(page));
-        if (cli.hasOutputDpi())
-        {
-            Dpi outputDpi = cli.getOutputDpi();
-            params.setOutputDpi(outputDpi);
-        }
 
         output::ColorParams colorParams = params.colorParams();
         if (cli.hasColorMode())
             colorParams.setColorMode(cli.getColorMode());
 
-        if (cli.hasWhiteMargins() || cli.hasNormalizeIllumination())
+        if (cli.hasWhiteMargins())
         {
-            output::ColorGrayscaleOptions cgo;
-            if (cli.hasWhiteMargins())
-                cgo.setWhiteMargins(true);
-            if (cli.hasNormalizeIllumination())
-                cgo.setNormalizeIllumination(true);
+            output::ColorGrayscaleOptions cgo(colorParams.colorGrayscaleOptions());
+            cgo.setWhiteMargins(true);
             colorParams.setColorGrayscaleOptions(cgo);
         }
 
         if (cli.hasThreshold())
         {
-            output::BlackWhiteOptions bwo;
+            output::BlackWhiteOptions bwo(colorParams.blackWhiteOptions());
             bwo.setThresholdAdjustment(cli.getThreshold());
             colorParams.setBlackWhiteOptions(bwo);
         }
@@ -488,14 +479,12 @@ ConsoleBatch::setupOutput(std::set<PageId> allPages)
         params.setColorParams(colorParams);
 
         if (cli.hasDespeckle())
+        {
+            // The output uses the factor, so it must agree with the level, as in the GUI.
             params.setDespeckleLevel(cli.getDespeckleLevel());
-
-        if (cli.hasDewarping())
-            params.setDewarpingMode(cli.getDewarpingMode());
-        if (cli.hasDepthPerception())
-            params.setDepthPerception(cli.getDepthPerception());
+            params.setDespeckleFactor(output::despeckleLevelToFactor(cli.getDespeckleLevel()));
+        }
 
         output->getSettings()->setParams(page, params);
     }
 }
-#endif
