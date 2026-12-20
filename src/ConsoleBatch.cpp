@@ -27,6 +27,7 @@
 #include <functional>
 #include <mutex>
 #include <stdexcept>
+#include <memory>
 #include <thread>
 
 
@@ -507,6 +508,35 @@ ConsoleBatch::setupDeskew(std::set<PageId> allPages)
             params.getParamsRotation().setCompensationAngleDeg(angle);
             deskew->getSettings()->setPageParams(page, params);
         }
+
+        if (cli.hasDewarping() || cli.hasDepthPerception())
+        {
+            // Start from the page parameters, so that a project keeps its other deskew settings.
+            std::unique_ptr<deskew::Params> params(deskew->getSettings()->getPageParams(page));
+            if (!params)
+                params.reset(new deskew::Params(deskew::Dependencies()));
+
+            if (cli.hasDewarping())
+            {
+                if (cli.getDewarpingMode() == deskew::DewarpingMode::AUTO)
+                {
+                    deskew::ParamsDewarping& dewarping = params->getParamsDewarping();
+                    // An old model may not fit the current page, but a warp page and curves set by hand stay as they are.
+                    if (params->distortionType() != deskew::DistortionType::WARP && dewarping.mode() != MODE_MANUAL)
+                        dewarping.setDistortionModel(dewarping::DistortionModel());
+                    params->setDistortionType(deskew::DistortionType::WARP);
+                }
+                else if (params->distortionType() == deskew::DistortionType::WARP)
+                {
+                    params->setDistortionType(deskew::Params::defaultDistortionType());
+                }
+            }
+
+            if (cli.hasDepthPerception())
+                params->getParamsDewarping().setDepthPerception(cli.getDepthPerception());
+
+            deskew->getSettings()->setPageParams(page, *params);
+        }
     }
 }
 
@@ -579,6 +609,16 @@ ConsoleBatch::setupOutput(std::set<PageId> allPages)
         {
             output::ColorGrayscaleOptions cgo(colorParams.colorGrayscaleOptions());
             cgo.setWhiteMargins(true);
+            colorParams.setColorGrayscaleOptions(cgo);
+        }
+
+        if (cli.hasNormalizeIllumination() || cli.hasGrayscaleFirst())
+        {
+            output::ColorGrayscaleOptions cgo(colorParams.colorGrayscaleOptions());
+            if (cli.hasNormalizeIllumination())
+                cgo.setNormalizeCoef(cli.getNormalizeIllumination());
+            if (cli.hasGrayscaleFirst())
+                cgo.setflgGrayScale(cli.getGrayscaleFirst());
             colorParams.setColorGrayscaleOptions(cgo);
         }
 

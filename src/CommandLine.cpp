@@ -196,6 +196,10 @@ CommandLine::setup()
     m_endFilterIdx = fetchEndFilterIdx();
     m_despeckleLevel = fetchDespeckleLevel();
     m_scalingFactor = fetchScalingFactor();
+    m_dewarpingMode = fetchDewarpingMode();
+    m_depthPerception = fetchDepthPerception();
+    m_normalizeCoef = fetchNormalizeIllumination();
+    m_grayscaleFirst = fetchGrayscaleFirst();
 }
 
 
@@ -250,8 +254,15 @@ CommandLine::printHelp()
     std::cout << "\t--scaling-factor=<1.0...4.0>\t\t-- output size relative to the input. default: 1.0" << "\n";
     std::cout << "\t--color-mode=<black_and_white|color_grayscale|mixed>\n\t\t\t\t\t\t-- default: black_and_white" << "\n";
     std::cout << "\t--white-margins\t\t\t\t-- default: false" << "\n";
+    std::cout << "\t--normalize-illumination[=<0.0...1.0>]\t-- strength of the illumination normalization; the switch alone gives 1.0," << "\n";
+    std::cout << "\t\t\t\t\t\t   0.0 turns it off. default: 1.0 (on)" << "\n";
+    std::cout << "\t--grayscale-first[=<true|false>]\t-- convert the image to grayscale after the color filters," << "\n";
+    std::cout << "\t\t\t\t\t\t   in color_grayscale and mixed modes; default: false. There is no auto value." << "\n";
     std::cout << "\t--threshold=<n>\t\t\t\t-- n<0 thinner, n>0 thicker; default: 0" << "\n";
     std::cout << "\t--despeckle=<off|cautious|normal|aggressive>\n\t\t\t\t\t\t-- default: normal" << "\n";
+    std::cout << "\t--dewarping=<off|auto>\t\t\t-- default: off. The deskew filter (3) does the dewarping;" << "\n";
+    std::cout << "\t\t\t\t\t\t   auto replaces the rotation of --rotate and --deskew." << "\n";
+    std::cout << "\t--depth-perception=<0.0...4.0>\t\t-- used only on pages with dewarping; default: 2.0" << "\n";
     std::cout << "\t--start-filter=<1...6>\t\t\t-- default: 1" << "\n";
     std::cout << "\t--end-filter=<1...6>\t\t\t-- default: 6" << "\n";
     std::cout << "\t--output-project=, -o=<project_name>" << "\n";
@@ -513,25 +524,89 @@ CommandLine::fetchScalingFactor()
     return factor;
 }
 
-#if 0
-output::DewarpingMode
+deskew::DewarpingMode
 CommandLine::fetchDewarpingMode()
 {
     if (!hasDewarping())
-        return output::DewarpingMode::OFF;
+        return deskew::DewarpingMode::OFF;
 
-    return output::DewarpingMode(m_options["dewarping"].toLower());
+    QString const mode = m_options["dewarping"].toLower();
+    // Manual dewarping needs curves from the GUI, so the CLI accepts only off and auto.
+    if (mode != "off" && mode != "auto")
+    {
+        if (isGui())
+            return deskew::DewarpingMode::OFF;
+        std::cout << "Error: --dewarping must be off or auto." << "\n";
+        exit(1);
+    }
+
+    return deskew::DewarpingMode(mode);
 }
 
-output::DepthPerception
+dewarping::DepthPerception
 CommandLine::fetchDepthPerception()
 {
     if (!hasDepthPerception())
-        return output::DepthPerception();
+        return dewarping::DepthPerception();
 
-    return output::DepthPerception(m_options["depth-perception"]);
+    bool ok = false;
+    double const value = m_options["depth-perception"].toDouble(&ok);
+    // DepthPerception clamps a bad value without a message, so the CLI checks the range first.
+    if (!ok || value < dewarping::DepthPerception::minValue() || value > dewarping::DepthPerception::maxValue())
+    {
+        if (isGui())
+            return dewarping::DepthPerception();
+        std::cout << "Error: --depth-perception must be a number from 0.0 to 4.0." << "\n";
+        exit(1);
+    }
+
+    return dewarping::DepthPerception(value);
 }
-#endif
+
+double
+CommandLine::fetchNormalizeIllumination()
+{
+    if (!hasNormalizeIllumination())
+        return 1.0;
+
+    QString const value = m_options["normalize-illumination"].toLower();
+    // The bare switch stores "true", so it gives the full strength.
+    if (value == "true")
+        return 1.0;
+    if (value == "false")
+        return 0.0;
+
+    bool ok = false;
+    double const coef = value.toDouble(&ok);
+    if (!ok || coef < 0.0 || coef > 1.0)
+    {
+        if (isGui())
+            return 1.0;
+        std::cout << "Error: --normalize-illumination must be true, false or a number from 0.0 to 1.0." << "\n";
+        exit(1);
+    }
+
+    return coef;
+}
+
+bool
+CommandLine::fetchGrayscaleFirst()
+{
+    if (!hasGrayscaleFirst())
+        return false;
+
+    QString const value = m_options["grayscale-first"].toLower();
+    if (value == "true" || value == "1")
+        return true;
+    if (value == "false" || value == "0")
+        return false;
+
+    // A typo must not change the option without a message.
+    if (isGui())
+        return false;
+    std::cout << "Error: --grayscale-first must be true, false, 1 or 0." << "\n";
+    exit(1);
+}
 bool
 CommandLine::hasMargins() const
 {
