@@ -18,6 +18,7 @@
 */
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QString>
 #include <QStringList>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -25,6 +26,8 @@
 #endif
 #include <iostream>
 
+#include "config.h"
+#include "foundation/MultipleTargetsSupport.h"
 #include "CommandLine.h"
 #include "ConsoleBatch.h"
 
@@ -32,6 +35,11 @@
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+
+    // The CLI reads the GUI settings, such as OpenCL, and on Windows QSettings reads nothing without an organization name.
+    app.setApplicationName("Scan Tailor Experimental");
+    app.setOrganizationName("Scan Tailor");
+    app.setOrganizationDomain("scantailor.sourceforge.net");
 
 #ifdef _WIN32
     // Get rid of all references to Qt's installation directory.
@@ -41,6 +49,14 @@ int main(int argc, char **argv)
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QImageReader::setAllocationLimit(0);
 #endif
+
+    // An installed CLI finds the OpenCL plugin only in these folders, as the GUI does.
+    QStringList const plugin_dirs(QString::fromUtf8(PLUGIN_DIRS).split(QChar(':'), QStringSkipEmptyParts));
+    for (int i = plugin_dirs.size() - 1; i >= 0; --i)
+    {
+        QString const& path = plugin_dirs[i];
+        app.addLibraryPath(QDir::isAbsolutePath(path) ? path : app.applicationDirPath() + QChar('/') + path);
+    }
 
     // parse command line arguments
     CommandLine cli(app.arguments(), false);
@@ -69,7 +85,8 @@ int main(int argc, char **argv)
     catch(std::exception const& e)
     {
         std::cerr << e.what() << std::endl;
-        exit(1);
+        // A return, not exit(), so that the destructor of ConsoleBatch releases the OpenCL resources.
+        return 1;
     }
 
     if (cli.hasOutputProject())
