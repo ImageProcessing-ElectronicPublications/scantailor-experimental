@@ -25,7 +25,8 @@ namespace Tests
 
 BOOST_AUTO_TEST_SUITE(QtPolygonIntersectionTestSuite);
 
-BOOST_AUTO_TEST_CASE(test_QTBUG_48003)
+// Qt 5 and Qt 6 still have this bug, so the test reports it as an expected failure and the test run does not fail.
+BOOST_AUTO_TEST_CASE(test_QTBUG_48003, *boost::unit_test::expected_failures(1))
 {
     QPolygonF p1, p2;
 
