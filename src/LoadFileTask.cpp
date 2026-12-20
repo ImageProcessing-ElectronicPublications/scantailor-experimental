@@ -69,7 +69,8 @@ LoadFileTask::LoadFileTask(
       m_pageId(page.id()),
       m_imageMetadata(page.metadata()),
       m_ptrPages(pages),
-      m_ptrNextTask(next_task)
+      m_ptrNextTask(next_task),
+      m_loadFailed(false)
 {
     assert(m_ptrNextTask);
 }
@@ -91,6 +92,7 @@ LoadFileTask::operator()()
 
         if (image.isNull())
         {
+            m_loadFailed = true;
             return FilterResultPtr(new ErrorResult(m_pageId.imageId().filePath()));
         }
         else
