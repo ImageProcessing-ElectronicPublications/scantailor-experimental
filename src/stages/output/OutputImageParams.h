@@ -32,6 +32,23 @@ class QTransform;
 namespace output
 {
 
+// The CLI options that change only the TIFF file, so that a run with other values writes the file again.
+struct TiffOutputOptions
+{
+    int compression = 0;
+    int compressionNonBW = 0;
+
+    bool operator==(TiffOutputOptions const& other) const
+    {
+        return compression == other.compression && compressionNonBW == other.compressionNonBW;
+    }
+
+    bool operator!=(TiffOutputOptions const& other) const
+    {
+        return !(*this == other);
+    }
+};
+
 /**
  * \brief Parameters of the output image used to determine if we need to re-generate it.
  */
@@ -53,6 +70,19 @@ public:
     {
         return m_despeckleFactor;
     }
+
+    TiffOutputOptions const& tiffOptions() const
+    {
+        return m_tiffOptions;
+    }
+
+    void setTiffOptions(TiffOutputOptions const& options)
+    {
+        m_tiffOptions = options;
+    }
+
+    // Gives a compression code of the CLI options, or 0 for the default.
+    static int tiffCompressionFromString(QString const& value);
 
     QDomElement toXml(QDomDocument& doc, QString const& name) const;
 
@@ -90,6 +120,8 @@ private:
     /** Despeckle level of the output image. */
     DespeckleLevel m_despeckleLevel;
     double m_despeckleFactor;
+
+    TiffOutputOptions m_tiffOptions;
 };
 
 } // namespace output

@@ -168,6 +168,14 @@ public:
     {
         return contains("dewarping");
     }
+    bool hasTiffCompression() const
+    {
+        return contains("tiff-compression");
+    }
+    bool hasTiffCompressionNonBW() const
+    {
+        return contains("tiff-compression-non-bw");
+    }
 
     page_split::LayoutType getLayout() const
     {
@@ -221,6 +229,15 @@ public:
     {
         return m_scalingFactor;
     }
+    // The value is a libtiff compression code, or 0 for the default of the TIFF writer.
+    int getTiffCompression() const
+    {
+        return m_tiffCompression;
+    }
+    int getTiffCompressionNonBW() const
+    {
+        return m_tiffCompressionNonBW;
+    }
     //output::DepthPerception getDepthPerception() const { return m_depthPerception; }
 
     bool help()
@@ -271,6 +288,8 @@ private:
     //output::DewarpingMode m_dewarpingMode;
     output::DespeckleLevel m_despeckleLevel;
     double m_scalingFactor;
+    int m_tiffCompression = 0;
+    int m_tiffCompressionNonBW = 0;
     //output::DepthPerception m_depthPerception;
 
     void parseCli(QStringList const& argv);
@@ -290,6 +309,7 @@ private:
     //output::DewarpingMode fetchDewarpingMode();
     output::DespeckleLevel fetchDespeckleLevel();
     double fetchScalingFactor();
+    int fetchTiffCompression(QString const& key);
     //output::DepthPerception fetchDepthPerception();
 };
 

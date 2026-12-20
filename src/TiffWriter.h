@@ -37,7 +37,8 @@ public:
      * \param image The image to write.  Writing a null image will fail.
      * \return True on success, false on failure.
      */
-    static bool writeImage(QString const& file_path, QImage const& image);
+    // A compression of 0 keeps the default: LZW, and CCITT G4 for black and white images.
+    static bool writeImage(QString const& file_path, QImage const& image, int compression = 0);
 
     /**
      * \brief Writes a QImage in TIFF format to an IO device.
@@ -47,18 +48,18 @@ public:
      * \param image The image to write.  Writing a null image will fail.
      * \return True on success, false on failure.
      */
-    static bool writeImage(QIODevice& device, QImage const& image);
+    static bool writeImage(QIODevice& device, QImage const& image, int compression = 0);
 private:
     class TiffHandle;
 
     static bool writeBitonalOrIndexed8Image(
-        TiffHandle const& tif, QImage const& image);
+        TiffHandle const& tif, QImage const& image, int requested_compression);
 
     static bool writeRGB32Image(
-        TiffHandle const& tif, QImage const& image);
+        TiffHandle const& tif, QImage const& image, int requested_compression);
 
     static bool writeARGB32Image(
-        TiffHandle const& tif, QImage const& image);
+        TiffHandle const& tif, QImage const& image, int requested_compression);
 
     static bool write8bitLines(
         TiffHandle const& tif, QImage const& image);

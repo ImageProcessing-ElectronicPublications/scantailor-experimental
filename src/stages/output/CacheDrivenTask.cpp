@@ -102,10 +102,11 @@ CacheDrivenTask::processScaled(
                 break;
             }
 
-            OutputImageParams const new_output_image_params(
+            OutputImageParams new_output_image_params(
                 full_size_image_transform->fingerprint(),
                 generator.outputImageRect(), generator.outputContentRect(), params
             );
+            new_output_image_params.setTiffOptions(m_ptrSettings->tiffOptions());
 
             if (!stored_output_params->outputImageParams().matches(new_output_image_params))
             {

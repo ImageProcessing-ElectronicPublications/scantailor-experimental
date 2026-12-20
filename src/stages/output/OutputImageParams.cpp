@@ -25,9 +25,29 @@
 #include "XmlMarshaller.h"
 #include "XmlUnmarshaller.h"
 #include "../../Utils.h"
+#include <tiff.h>
+#include <tiffio.h>
 
 namespace output
 {
+
+int
+OutputImageParams::tiffCompressionFromString(QString const& value)
+{
+    // A project can hold any value, so the loader keeps only the codes of the CLI options that this libtiff can write.
+    int const compression = value.toInt();
+    switch (compression)
+    {
+    case COMPRESSION_LZW:
+    case COMPRESSION_ADOBE_DEFLATE:
+    case COMPRESSION_PACKBITS:
+    case COMPRESSION_JPEG:
+    case COMPRESSION_NONE:
+        return TIFFIsCODECConfigured(uint16_t(compression)) ? compression : 0;
+    default:
+        return 0;
+    }
+}
 
 OutputImageParams::OutputImageParams(
     QString const& transform_fingerprint,
@@ -54,6 +74,9 @@ OutputImageParams::OutputImageParams(QDomElement const& el)
         m_despeckleLevel(despeckleLevelFromString(el.attribute("despeckleLevel"))),
         m_despeckleFactor(el.attribute("despeckleFactor").toDouble())
 {
+    // A missing attribute gives the default value, so older projects need no new output.
+    m_tiffOptions.compression = tiffCompressionFromString(el.attribute("tiffCompression"));
+    m_tiffOptions.compressionNonBW = tiffCompressionFromString(el.attribute("tiffCompressionNonBW"));
 }
 
 QDomElement
@@ -73,6 +96,15 @@ OutputImageParams::toXml(QDomDocument& doc, QString const& name) const
     el.appendChild(m_colorParams.toXml(doc, "color-params"));
     el.setAttribute("despeckleLevel", despeckleLevelToString(m_despeckleLevel));
     el.setAttribute("despeckleFactor", m_despeckleFactor);
+    // Only values other than the default go to the project, so that a project without the options stays the same.
+    if (m_tiffOptions.compression != 0)
+    {
+        el.setAttribute("tiffCompression", m_tiffOptions.compression);
+    }
+    if (m_tiffOptions.compressionNonBW != 0)
+    {
+        el.setAttribute("tiffCompressionNonBW", m_tiffOptions.compressionNonBW);
+    }
 
     return el;
 }
@@ -92,6 +124,11 @@ OutputImageParams::matches(OutputImageParams const& other) const
 
     if (!colorParamsMatch(m_colorParams, m_despeckleLevel, m_despeckleFactor,
                           other.m_colorParams, other.m_despeckleLevel, other.m_despeckleFactor))
+    {
+        return false;
+    }
+
+    if (m_tiffOptions != other.m_tiffOptions)
     {
         return false;
     }

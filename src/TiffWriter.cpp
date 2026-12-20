@@ -155,8 +155,14 @@ static void deviceUnmap(thandle_t, tdata_t, toff_t)
     // Not implemented.
 }
 
+static void setCompression(TIFF* tif, uint16_t const compression)
+{
+    // Libtiff accepts a codec that it cannot write, so the writer checks it and uses LZW to keep the output.
+    TIFFSetField(tif, TIFFTAG_COMPRESSION, TIFFIsCODECConfigured(compression) ? compression : uint16_t(COMPRESSION_LZW));
+}
+
 bool
-TiffWriter::writeImage(QString const& file_path, QImage const& image)
+TiffWriter::writeImage(QString const& file_path, QImage const& image, int const compression)
 {
     if (image.isNull())
     {
@@ -169,7 +175,7 @@ TiffWriter::writeImage(QString const& file_path, QImage const& image)
         return false;
     }
 
-    if (!writeImage(file, image))
+    if (!writeImage(file, image, compression))
     {
         file.remove();
         return false;
@@ -179,7 +185,7 @@ TiffWriter::writeImage(QString const& file_path, QImage const& image)
 }
 
 bool
-TiffWriter::writeImage(QIODevice& device, QImage const& image)
+TiffWriter::writeImage(QIODevice& device, QImage const& image, int const compression)
 {
     if (image.isNull())
     {
@@ -221,7 +227,7 @@ TiffWriter::writeImage(QIODevice& device, QImage const& image)
     case QImage::Format_Mono:
     case QImage::Format_MonoLSB:
     case QImage::Format_Indexed8:
-        return writeBitonalOrIndexed8Image(tif, image);
+        return writeBitonalOrIndexed8Image(tif, image, compression);
     default:
         ;
     }
@@ -229,20 +235,20 @@ TiffWriter::writeImage(QIODevice& device, QImage const& image)
     if (image.hasAlphaChannel())
     {
         return writeARGB32Image(
-                   tif, image.convertToFormat(QImage::Format_ARGB32)
+                   tif, image.convertToFormat(QImage::Format_ARGB32), compression
                );
     }
     else
     {
         return writeRGB32Image(
-                   tif, image.convertToFormat(QImage::Format_RGB32)
+                   tif, image.convertToFormat(QImage::Format_RGB32), compression
                );
     }
 }
 
 bool
 TiffWriter::writeBitonalOrIndexed8Image(
-    TiffHandle const& tif, QImage const& image)
+    TiffHandle const& tif, QImage const& image, int const requested_compression)
 {
     TIFFSetField(tif.handle(), TIFFTAG_SAMPLESPERPIXEL, uint16_t(1));
 
@@ -287,7 +293,14 @@ TiffWriter::writeBitonalOrIndexed8Image(
         ;
     }
 
-    TIFFSetField(tif.handle(), TIFFTAG_COMPRESSION, compression);
+    // JPEG stores only 8-bit gray or color samples, so black and white and palette images keep their default compression.
+    if (requested_compression != 0 && (requested_compression != COMPRESSION_JPEG
+            || (bits_per_sample == 8 && photometric == PHOTOMETRIC_MINISBLACK)))
+    {
+        compression = uint16_t(requested_compression);
+    }
+
+    setCompression(tif.handle(), compression);
     TIFFSetField(tif.handle(), TIFFTAG_BITSPERSAMPLE, bits_per_sample);
     TIFFSetField(tif.handle(), TIFFTAG_PHOTOMETRIC, photometric);
 
@@ -331,12 +344,12 @@ TiffWriter::writeBitonalOrIndexed8Image(
 
 bool
 TiffWriter::writeRGB32Image(
-    TiffHandle const& tif, QImage const& image)
+    TiffHandle const& tif, QImage const& image, int const requested_compression)
 {
     assert(image.format() == QImage::Format_RGB32);
 
     TIFFSetField(tif.handle(), TIFFTAG_SAMPLESPERPIXEL, uint16_t(3));
-    TIFFSetField(tif.handle(), TIFFTAG_COMPRESSION, COMPRESSION_LZW);
+    setCompression(tif.handle(), requested_compression != 0 ? uint16_t(requested_compression) : uint16_t(COMPRESSION_LZW));
     TIFFSetField(tif.handle(), TIFFTAG_BITSPERSAMPLE, uint16_t(8));
     TIFFSetField(tif.handle(), TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_RGB);
 
@@ -371,12 +384,14 @@ TiffWriter::writeRGB32Image(
 
 bool
 TiffWriter::writeARGB32Image(
-    TiffHandle const& tif, QImage const& image)
+    TiffHandle const& tif, QImage const& image, int const requested_compression)
 {
     assert(image.format() == QImage::Format_ARGB32);
 
+    // JPEG cannot store the alpha channel, so these images keep LZW.
+    bool const use_requested = requested_compression != 0 && requested_compression != COMPRESSION_JPEG;
     TIFFSetField(tif.handle(), TIFFTAG_SAMPLESPERPIXEL, uint16_t(4));
-    TIFFSetField(tif.handle(), TIFFTAG_COMPRESSION, COMPRESSION_LZW);
+    setCompression(tif.handle(), use_requested ? uint16_t(requested_compression) : uint16_t(COMPRESSION_LZW));
     TIFFSetField(tif.handle(), TIFFTAG_BITSPERSAMPLE, uint16_t(8));
     TIFFSetField(tif.handle(), TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_RGB);
 

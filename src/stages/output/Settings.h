@@ -125,6 +125,18 @@ public:
     {
         m_scalingFactor = factor;
     }
+
+    TiffOutputOptions tiffOptions() const
+    {
+        QMutexLocker const locker(&m_mutex);
+        return m_tiffOptions;
+    }
+
+    void setTiffOptions(TiffOutputOptions const& options)
+    {
+        QMutexLocker const locker(&m_mutex);
+        m_tiffOptions = options;
+    }
 private:
     typedef std::map<PageId, Params> PerPageParams;
     typedef std::map<PageId, OutputParams> PerPageOutputParams;
@@ -136,6 +148,7 @@ private:
 
     mutable QMutex m_mutex;
     double m_scalingFactor;
+    TiffOutputOptions m_tiffOptions;
     PerPageParams m_perPageParams;
     PerPageOutputParams m_perPageOutputParams;
     PerPageZones m_perPagePictureZones;
