@@ -22,6 +22,8 @@
 #define CONSOLEBATCH_H_
 
 #include <QString>
+#include <set>
+#include <stdexcept>
 #include <vector>
 
 #include "IntrusivePtr.h"
@@ -41,6 +43,15 @@
 
 class DefaultAccelerationProvider;
 class LoadFileTask;
+class PageSequence;
+class QJsonObject;
+
+// The run goes on to the previews and the project save after this error, so that the good pages keep their results.
+class PageLoadError : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
 
 class ConsoleBatch
 {
@@ -54,11 +65,19 @@ public:
     ~ConsoleBatch();
 
     void process();
-    void saveProject(QString const project_file);
+    bool saveProject(QString const project_file);
+    int renderPreviews(QString const& directory, int max_size);
+    int pageCount() const;
+    int pageErrorCount() const
+    {
+        return m_pageErrors;
+    }
+    static void printJsonLine(QJsonObject const& obj);
 
 private:
     bool batch;
     bool debug;
+    int m_pageErrors;
     DefaultAccelerationProvider* m_pAccelerationProvider;
     IntrusivePtr<FileNameDisambiguator> m_ptrDisambiguator;
     IntrusivePtr<ProjectPages> m_ptrPages;
@@ -66,6 +85,10 @@ private:
     OutputFileNameGenerator m_outFileNameGen;
     IntrusivePtr<ThumbnailPixmapCache> m_ptrThumbnailCache;
     std::unique_ptr<ProjectReader> m_ptrReader;
+    // Whole images stay apart from halves, so that both halves stay selected when page_split cuts an image later.
+    std::set<PageId> m_filterPages;
+    std::set<ImageId> m_filterImages;
+    bool m_hasPageFilter;
 
     void setupFilter(int idx, std::set<PageId> allPages);
     void setupFixOrientation(std::set<PageId> allPages);
@@ -76,6 +99,10 @@ private:
     void setupOutput(std::set<PageId> allPages);
 
     void checkImageFiles() const;
+    void parsePageFilter(QString const& value, bool split_in_run);
+    std::set<PageId> selectedPages(PageSequence const& pages) const;
+    QString stageName(int idx) const;
+    QJsonObject pageResult(int idx, PageId const& page_id) const;
     IntrusivePtr<LoadFileTask> createCompositeTask(
         PageInfo const& page,
         int const last_filter_idx

@@ -18,7 +18,9 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <assert.h>
 #include <iostream>
 
@@ -40,6 +42,15 @@
 
 
 CommandLine CommandLine::m_globalInstance;
+
+// The same folder can have many spellings, such as "out/", "./out" or a symbolic link.
+static QString
+comparablePath(QString const& path)
+{
+    QFileInfo const info(path);
+    QString const canonical(info.canonicalFilePath());
+    return canonical.isEmpty() ? QDir::cleanPath(info.absoluteFilePath()) : canonical;
+}
 
 
 void
@@ -75,6 +86,25 @@ CommandLine::parseCli(QStringList const& argv)
     shortMap["o"] = "output-project";
     shortMap["j"] = "threads";
 
+    // With --output-dir, the last argument is an input like the others, so the parser must know about the option first.
+    bool const has_output_dir_option = std::any_of(argv.begin() + 1, argv.end(), [](QString const& arg)
+    {
+        return arg == "--output-dir" || arg.startsWith("--output-dir=");
+    });
+    QString output_dir_value;
+    int last_input_idx = -1;
+    for (int i=1; i<argv.size(); i++)
+    {
+        if (argv[i].startsWith("--output-dir="))
+        {
+            output_dir_value = argv[i].mid(int(strlen("--output-dir=")));
+        }
+        if (!argv[i].startsWith("-") || argv[i] == "-")
+        {
+            last_input_idx = i;
+        }
+    }
+
     // skip first argument (scantailor)
     for (int i=1; i<argv.size(); i++)
     {
@@ -88,6 +118,13 @@ CommandLine::parseCli(QStringList const& argv)
         }
         else if ((rx_switch_match = rx_switch.match(argv[i])).hasMatch())
         {
+            // Without a value, the output directory would be a directory with the name "true".
+            if (rx_switch_match.captured(1) == "output-dir")
+            {
+                std::cout << "Error: --output-dir needs a value, as in --output-dir=<name>" << "\n";
+                m_error = true;
+                continue;
+            }
             // option without value
             m_options[rx_switch_match.captured(1)] = "true";
         }
@@ -112,12 +149,13 @@ CommandLine::parseCli(QStringList const& argv)
         {
             // handle input images and output directory
             QFileInfo file(argv[i]);
-            if (i==(argv.size()-1))
+            if (i==(argv.size()-1) && !has_output_dir_option)
             {
                 // output directory
                 if (file.isDir())
                 {
-                    CommandLine::m_outputDirectory = file.filePath();
+                    // An absolute path keeps the output directory of a saved project correct when the project is in another folder.
+                    CommandLine::m_outputDirectory = file.absoluteFilePath();
                 }
                 else
                 {
@@ -135,6 +173,13 @@ CommandLine::parseCli(QStringList const& argv)
                     addImage(fname.c_str());
                 }
             }
+            else if (file.isDir() && has_output_dir_option && i == last_input_idx
+                     && comparablePath(argv[i]) == comparablePath(output_dir_value))
+            {
+                // The files in the output directory are results of an earlier run, so they must not become input images.
+                std::cout << "Error: The last argument is the --output-dir directory; its files are not input images" << "\n";
+                m_error = true;
+            }
             else if (file.isDir())
             {
                 // add all files from given directory as images
@@ -150,6 +195,20 @@ CommandLine::parseCli(QStringList const& argv)
                 // argument is image
                 addImage(file.filePath());
             }
+        }
+    }
+
+    // The name --output-dir is the same as in the CLI of ScanTailor Advanced.
+    if (contains("output-dir"))
+    {
+        if (m_options.value("output-dir").isEmpty())
+        {
+            std::cout << "Error: --output-dir needs a directory, as in --output-dir=<dir>" << "\n";
+            m_error = true;
+        }
+        else
+        {
+            CommandLine::m_outputDirectory = QFileInfo(m_options.value("output-dir")).absoluteFilePath();
         }
     }
 
@@ -226,6 +285,8 @@ CommandLine::printHelp()
     std::cout << "Options:" << "\n";
     std::cout << "\t--help, -h" << "\n";
     std::cout << "\t--verbose, -v" << "\n";
+    std::cout << "\t--json-progress\t\t\t\t-- print one JSON object per line on stdout for each stage and page;" << "\n";
+    std::cout << "\t\t\t\t\t\t   all other text (also --verbose text) goes to stderr" << "\n";
     std::cout << "\t--layout=, -l=<0|1|1.5|2>\t\t-- default: 0" << "\n";
     std::cout << "\t\t\t  0: auto detect" << "\n";
     std::cout << "\t\t\t  1: one page layout" << "\n";
@@ -257,6 +318,20 @@ CommandLine::printHelp()
     std::cout << "\t--output-project=, -o=<project_name>" << "\n";
     std::cout << "\t--threads=, -j=<n|auto>\t\t\t-- process n pages at the same time; auto: one page for each processor core;" << "\n";
     std::cout << "\t\t\t\t\t\t   each page needs its own memory; at most one page for each core. default: 1" << "\n";
+    std::cout << "\t--pages=<file>[:L|R]|[#]<index>[-<index>][;...]" << "\n";
+    std::cout << "\t\t\t\t\t\t-- process only these pages; other pages keep their page settings and output files" << "\n";
+    std::cout << "\t\t\t\t\t\t   <file>: image name, or path (relative to the project) when names repeat;" << "\n";
+    std::cout << "\t\t\t\t\t\t   L|R: left or right half of a split image, else all pages of the image;" << "\n";
+    std::cout << "\t\t\t\t\t\t   when the run includes filter 2, a half selects both halves, because the split can move;" << "\n";
+    std::cout << "\t\t\t\t\t\t   <index>: 0-based page number in the project before this run, or a range like 3-7;" << "\n";
+    std::cout << "\t\t\t\t\t\t   an entry that matches no page, or more than one image, is an error;" << "\n";
+    std::cout << "\t\t\t\t\t\t   project-wide options (--scaling-factor) still apply to all pages" << "\n";
+    std::cout << "\t\t\t\t\t\t   example: --pages=\"0100.jpg:L;0101.jpg;#12\"" << "\n";
+    std::cout << "\t--render-preview=<directory>\t\t-- after the last filter, write a PNG for each page of the run to the directory:" << "\n";
+    std::cout << "\t\t\t\t\t\t   the image after filters 1-3 with the content box of filter 4" << "\n";
+    std::cout << "\t\t--render-preview-size=<pixels>\t-- maximum length of the long side of a preview; default: 1200" << "\n";
+    std::cout << "\t--output-dir=<dir>\t\t\t-- the same as the output_directory argument; made if missing" << "\n";
+    std::cout << "\t--save-project[=<project_name>]\t\t-- without a name: write back to the input project" << "\n";
     std::cout << "\t--stylesheet=<path_to_stylesheets.qss>" << "\n";
     std::cout << "\n";
 }
@@ -432,10 +507,18 @@ CommandLine::fetchOrientation()
 QString
 CommandLine::fetchOutputProjectFile()
 {
-    if (!hasOutputProject())
-        return QString();
+    if (contains("output-project"))
+        return m_options["output-project"];
 
-    return m_options["output-project"];
+    // The name --save-project is the same as in the CLI of ScanTailor Advanced.
+    if (contains("save-project"))
+    {
+        QString const value(m_options.value("save-project"));
+        // Without a file name, the switch saves the result back to the input project.
+        return value == "true" ? m_projectFile : value;
+    }
+
+    return QString();
 }
 
 int
