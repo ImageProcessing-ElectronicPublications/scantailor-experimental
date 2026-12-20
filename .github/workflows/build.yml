@@ -56,6 +56,8 @@ jobs:
 
     - name: Install system dependencies
       run: |
+        # The runner image has the Microsoft package source, which the build does not use and which can stop apt-get update with an error.
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
         sudo apt-get update
         if [ "${{ matrix.qt }}" = 6 ]; then
           qt="qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libqt6opengl6-dev libqt6svg6-dev"
