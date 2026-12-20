@@ -279,6 +279,8 @@ jobs:
 
     # The compile step takes most of the job time, so ccache keeps the objects of earlier runs.
     - name: Restore the ccache folder
+      # A release tag builds all files again, so that no object of an earlier run goes into the release.
+      if: github.ref_type != 'tag'
       uses: actions/cache@v4
       with:
         path: .ccache
