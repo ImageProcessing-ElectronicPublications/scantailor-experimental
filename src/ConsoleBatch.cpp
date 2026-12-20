@@ -117,16 +117,19 @@ ConsoleBatch::ConsoleBatch(std::vector<ImageFileInfo> const& images, QString con
     m_outFileNameGen = OutputFileNameGenerator(m_ptrDisambiguator, output_directory, m_ptrPages->layoutDirection());
 }
 
+// The GUI does the same at exit, because some OpenCL implementations fail when a plugin unloads after main() returns.
+ConsoleBatch::~ConsoleBatch()
+{
+    if (m_pAccelerationProvider)
+    {
+        m_pAccelerationProvider->releaseResources();
+    }
+}
+
 ConsoleBatch::ConsoleBatch(::QString const project_file)
     :   batch(true), debug(true),
         m_pAccelerationProvider(nullptr)
 {
-    try {
-        m_pAccelerationProvider = new DefaultAccelerationProvider(::QCoreApplication::instance());
-    } catch (...) {
-        std::cerr << "Warning: Failed to initialize acceleration provider, continuing without acceleration." << std::endl;
-    }
-    
     ::QFile file(project_file);
     if (!file.open(::QIODevice::ReadOnly))
     {
@@ -155,6 +158,13 @@ ConsoleBatch::ConsoleBatch(::QString const project_file)
     if (!cli.outputDirectory().isEmpty())
     {
         output_directory = cli.outputDirectory();
+    }
+
+    // The plugin loads only after the project reads without an error, because the destructor that releases it does not run after a throw.
+    try {
+        m_pAccelerationProvider = new DefaultAccelerationProvider(::QCoreApplication::instance());
+    } catch (...) {
+        std::cerr << "Warning: Failed to initialize acceleration provider, continuing without acceleration." << std::endl;
     }
 
     // Create thumbnail cache with null pointer check
