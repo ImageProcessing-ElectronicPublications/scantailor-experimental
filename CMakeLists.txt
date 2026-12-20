@@ -32,6 +32,9 @@ SET(
 
 PROJECT("Scan Tailor Experimental")
 
+# The OpenCL plugin is a shared module that links the static libraries of the project, so they must be position independent code.
+SET(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 # This should be defined after project because of CMAKE_SIZEOF_VOID_P
 MATH(EXPR ST_ARCH_BITS "${CMAKE_SIZEOF_VOID_P} * 8")
 IF(ST_ARCH STREQUAL "X86")
