@@ -29,6 +29,7 @@
 #include <functional>
 #include <mutex>
 #include <stdexcept>
+#include <memory>
 #include <thread>
 #include <cmath>
 
@@ -1291,16 +1292,66 @@ ConsoleBatch::setupDeskew(std::set<PageId> allPages)
 
         // DESKEW FILTER
         OrthogonalRotation rotation;
-        if (cli.hasDeskewAngle() || cli.hasDeskew())
+        std::unique_ptr<deskew::Params> params(deskew->getSettings()->getPageParams(page));
+        // The dewarping options look at the type that the page had before the rotation options changed it.
+        deskew::DistortionType const origType = params ? params->distortionType() : deskew::Params::defaultDistortionType();
+        if ((cli.hasDeskewAngle() || cli.hasDeskew()) && params)
+        {
+            // New params with empty dependencies never match the page, so the filter would drop the angle and the manual curves.
+            deskew::ParamsRotation& paramsRotation = params->getParamsRotation();
+            if (cli.hasDeskewAngle())
+            {
+                paramsRotation.setCompensationAngleDeg(cli.getDeskewAngle());
+                paramsRotation.setMode(MODE_MANUAL);
+            }
+            else if (cli.isDeskewManual())
+            {
+                paramsRotation.setMode(MODE_MANUAL);
+            }
+            else
+            {
+                paramsRotation.invalidate();
+            }
+            params->setDistortionType(deskew::DistortionType::ROTATION);
+            deskew->getSettings()->setPageParams(page, *params);
+        }
+        else if (cli.hasDeskewAngle() || cli.hasDeskew())
         {
             double angle = 0.0;
             if (cli.hasDeskewAngle())
                 angle = cli.getDeskewAngle();
             deskew::Dependencies deps(QPolygonF()/*XXX*/, rotation);
-            deskew::Params params(deps);
-            params.setDistortionType(deskew::DistortionType::ROTATION);
-            params.getParamsRotation().setCompensationAngleDeg(angle);
-            deskew->getSettings()->setPageParams(page, params);
+            params.reset(new deskew::Params(deps));
+            params->setDistortionType(deskew::DistortionType::ROTATION);
+            params->getParamsRotation().setCompensationAngleDeg(angle);
+            deskew->getSettings()->setPageParams(page, *params);
+        }
+
+        if (cli.hasDewarping() || cli.hasDepthPerception())
+        {
+            if (!params)
+                params.reset(new deskew::Params(deskew::Dependencies()));
+
+            if (cli.hasDewarping())
+            {
+                if (cli.getDewarpingMode() == deskew::DewarpingMode::AUTO)
+                {
+                    deskew::ParamsDewarping& dewarping = params->getParamsDewarping();
+                    // An old model may not fit the current page, but a warp page and curves set by hand stay as they are.
+                    if (origType != deskew::DistortionType::WARP && dewarping.mode() != MODE_MANUAL)
+                        dewarping.setDistortionModel(dewarping::DistortionModel());
+                    params->setDistortionType(deskew::DistortionType::WARP);
+                }
+                else if (params->distortionType() == deskew::DistortionType::WARP)
+                {
+                    params->setDistortionType(deskew::Params::defaultDistortionType());
+                }
+            }
+
+            if (cli.hasDepthPerception())
+                params->getParamsDewarping().setDepthPerception(cli.getDepthPerception());
+
+            deskew->getSettings()->setPageParams(page, *params);
         }
     }
 }
@@ -1409,6 +1460,16 @@ ConsoleBatch::setupOutput(std::set<PageId> allPages)
         {
             output::ColorGrayscaleOptions cgo(colorParams.colorGrayscaleOptions());
             cgo.setWhiteMargins(true);
+            colorParams.setColorGrayscaleOptions(cgo);
+        }
+
+        if (cli.hasNormalizeIllumination() || cli.hasGrayscaleFirst())
+        {
+            output::ColorGrayscaleOptions cgo(colorParams.colorGrayscaleOptions());
+            if (cli.hasNormalizeIllumination())
+                cgo.setNormalizeCoef(cli.getNormalizeIllumination());
+            if (cli.hasGrayscaleFirst())
+                cgo.setflgGrayScale(cli.getGrayscaleFirst());
             colorParams.setColorGrayscaleOptions(cgo);
         }
 

@@ -178,6 +178,10 @@ public:
     {
         return contains("deskew");
     }
+    bool isDeskewManual() const
+    {
+        return m_options.value("deskew").toLower() == "manual";
+    }
     bool hasContentRect() const
     {
         return contains("content-box");
@@ -224,7 +228,11 @@ public:
     }
     bool hasDepthPerception() const
     {
-        return contains("dewarping");
+        return contains("depth-perception");
+    }
+    bool hasGrayscaleFirst() const
+    {
+        return contains("grayscale-first");
     }
     bool hasTiffCompression() const
     {
@@ -286,7 +294,10 @@ public:
     {
         return m_endFilterIdx;
     }
-    //output::DewarpingMode getDewarpingMode() const { return m_dewarpingMode; }
+    deskew::DewarpingMode getDewarpingMode() const
+    {
+        return m_dewarpingMode;
+    }
     output::DespeckleLevel getDespeckleLevel() const
     {
         return m_despeckleLevel;
@@ -304,7 +315,18 @@ public:
     {
         return m_tiffCompressionNonBW;
     }
-    //output::DepthPerception getDepthPerception() const { return m_depthPerception; }
+    dewarping::DepthPerception getDepthPerception() const
+    {
+        return m_depthPerception;
+    }
+    double getNormalizeIllumination() const
+    {
+        return m_normalizeCoef;
+    }
+    bool getGrayscaleFirst() const
+    {
+        return m_grayscaleFirst;
+    }
 
     bool help()
     {
@@ -354,12 +376,14 @@ private:
     double m_deskewAngle;
     int m_startFilterIdx;
     int m_endFilterIdx;
-    //output::DewarpingMode m_dewarpingMode;
+    deskew::DewarpingMode m_dewarpingMode;
     output::DespeckleLevel m_despeckleLevel;
     double m_scalingFactor;
     int m_tiffCompression = 0;
     int m_tiffCompressionNonBW = 0;
-    //output::DepthPerception m_depthPerception;
+    dewarping::DepthPerception m_depthPerception;
+    double m_normalizeCoef;
+    bool m_grayscaleFirst;
 
     void parseCli(QStringList const& argv);
     void addImage(QString const& path);
@@ -377,11 +401,13 @@ private:
     double fetchDeskewAngle();
     int fetchStartFilterIdx();
     int fetchEndFilterIdx();
-    //output::DewarpingMode fetchDewarpingMode();
+    deskew::DewarpingMode fetchDewarpingMode();
     output::DespeckleLevel fetchDespeckleLevel();
     double fetchScalingFactor();
     int fetchTiffCompression(QString const& key);
-    //output::DepthPerception fetchDepthPerception();
+    dewarping::DepthPerception fetchDepthPerception();
+    double fetchNormalizeIllumination();
+    bool fetchGrayscaleFirst();
 };
 
 #endif
