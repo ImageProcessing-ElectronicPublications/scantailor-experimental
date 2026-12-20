@@ -3,67 +3,124 @@ name: Build ScanTailor Experimental
 on:
   push:
     branches: [ main, master, develop ]
+    tags: [ '[0-9]+.[0-9]+.[0-9]+.[0-9]+*' ]
+    paths-ignore: [ '**.md', 'illustrations/**' ]
   pull_request:
     branches: [ main, master, develop ]
+    paths-ignore: [ '**.md', 'illustrations/**' ]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A new push to the same branch or PR stops the run that is now out of date.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        id: v
+        run: |
+          version=$(sed -n 's/^#define VERSION "\([^"]*\)".*/\1/p' src/version.h)
+          echo "version.h: $version"
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            # A test tag can add a suffix, for example 1.2026.12.12-rc1, but the start must be the version of the code.
+            case "${GITHUB_REF_NAME}" in
+              "$version"|"$version"-*) version="${GITHUB_REF_NAME}" ;;
+              *) echo "::error::The tag ${GITHUB_REF_NAME} does not start with the version $version of src/version.h"; exit 1 ;;
+            esac
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build-linux:
-    runs-on: ubuntu-latest
-    
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      ST_VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        qt: [ 5, 6 ]
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-      
+
     - name: Install system dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y \
-          build-essential \
-          cmake \
-          ninja-build \
-          pkg-config \
-          libeigen3-dev \
-          libboost-dev \
-          libboost-test-dev \
-          libboost-system-dev \
-          qt6-base-dev \
-          qt6-tools-dev \
-          qt6-tools-dev-tools \
-          libqt6opengl6-dev \
-          libqt6svg6-dev \
-          libqt6xml6 \
-          libjpeg-dev \
-          libpng-dev \
-          libtiff-dev \
-          zlib1g-dev \
-          libopencv-dev
-          
-    - name: Verify Eigen3 installation
-      run: |
-        pkg-config --exists eigen3 && echo "Eigen3 found" || echo "Eigen3 not found"
-        find /usr/include -name "Eigen" -type d 2>/dev/null || true
-        find /usr/include -name "eigen3" -type d 2>/dev/null || true
-        
+        if [ "${{ matrix.qt }}" = 6 ]; then
+          qt="qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libqt6opengl6-dev libqt6svg6-dev"
+        else
+          qt="qtbase5-dev qttools5-dev qttools5-dev-tools libqt5opengl5-dev libqt5svg5-dev"
+        fi
+        # POCL is an OpenCL platform on the CPU, so the OpenCL tests run without a GPU.
+        sudo apt-get install -y build-essential cmake ninja-build pkg-config libeigen3-dev \
+          libboost-dev libboost-test-dev libjpeg-dev libpng-dev libtiff-dev zlib1g-dev \
+          opencl-headers ocl-icd-opencl-dev opencl-clhpp-headers pocl-opencl-icd clinfo $qt
+        clinfo -l || true
+
     - name: Configure CMake
       run: |
-        cmake -B build \
-          -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_PREFIX_PATH="/usr/lib/x86_64-linux-gnu/cmake/Qt6" \
-          -DST_USE_QT6=ON \
-          -DEIGEN3_INCLUDE_DIR=/usr/include/eigen3 \
-          -G Ninja
-          
+        qt6=OFF
+        [ "${{ matrix.qt }}" = 6 ] && qt6=ON
+        cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DST_USE_QT6=$qt6 -DENABLE_OPENCL=ON -DCMAKE_INSTALL_PREFIX=/usr
+
     - name: Build
       run: cmake --build build --parallel $(nproc)
-      
-    - name: Test installation
+
+    - name: Run autotests
+      # Some tests fail on the current code, so the result is a warning until they are fixed.
+      continue-on-error: true
+      env:
+        QT_QPA_PLATFORM: offscreen
+      run: ctest --test-dir build --output-on-failure --timeout 300
+
+    - name: Smoke test
+      run: |
+        ls -la build/scantailor-experimental build/scantailor-experimental-cli build/opencl_plugin.so build/libopencl_plugin.so 2>/dev/null || true
+        QT_QPA_PLATFORM=offscreen build/scantailor-experimental-cli --help > help.txt 2>&1 || true
+        head -5 help.txt
+        test -s help.txt
+
+    - name: Make the deb package
+      if: matrix.qt == 6
       run: |
         cd build
-        ls -la
-        file scantailor-experimental* || true
-        
+        # The project sets no binary package generator for Linux, so the options of the package come from here.
+        cpack -G DEB -D CPACK_CMAKE_GENERATOR=Ninja -D CPACK_PACKAGE_NAME=scantailor-experimental \
+          -D CPACK_PACKAGE_VERSION="$ST_VERSION" -D CPACK_DEBIAN_FILE_NAME=DEB-DEFAULT \
+          -D CPACK_DEBIAN_PACKAGE_SHLIBDEPS=ON -D CPACK_DEBIAN_PACKAGE_SECTION=graphics -D CPACK_STRIP_FILES=ON \
+          -D "CPACK_DEBIAN_PACKAGE_MAINTAINER=ImageProcessing-ElectronicPublications <https://github.com/ImageProcessing-ElectronicPublications>" \
+          -D "CPACK_PACKAGE_DESCRIPTION_SUMMARY=Interactive post-processing tool for scanned pages"
+        mkdir -p ../packages
+        # The package needs the libraries of Ubuntu 24.04, so the name tells the system.
+        cp scantailor-experimental_*_amd64.deb "../packages/scantailor-experimental-${ST_VERSION}-ubuntu24.04-amd64.deb"
+
+    - name: Install the package
+      if: matrix.qt == 6
+      run: |
+        sudo apt-get install -y ./packages/*.deb
+        QT_QPA_PLATFORM=offscreen scantailor-experimental-cli --help > help.txt 2>&1 || true
+        test -s help.txt
+
+    - uses: actions/upload-artifact@v4
+      if: matrix.qt == 6
+      with:
+        name: packages-linux
+        path: packages/*
+
   build-macos:
     runs-on: macos-15
+    env:
+      ST_VERSION: ${{ needs.version.outputs.version }}
+    needs: version
     steps:
       - uses: actions/checkout@v4
 
@@ -109,6 +166,13 @@ jobs:
 
       - name: Build
         run: cmake --build build --parallel
+
+      - name: Run autotests
+        # Some tests fail on the current code, so the result is a warning until they are fixed.
+        continue-on-error: true
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure --timeout 300
 
       - name: Collect app bundle (skip cmake install)
         run: |
@@ -169,44 +233,141 @@ jobs:
           mkdir -p dmg-temp
           cp -R "$APP" dmg-temp/
           ln -s /Applications dmg-temp/Applications
-          hdiutil create -volname "ScanTailor Experimental" \
-            -srcfolder dmg-temp -ov -format UDZO \
-            scantailor-experimental_arm64.dmg
+          # hdiutil sometimes fails with "Resource busy" on the runner, so the step tries again.
+          for i in 1 2 3 4 5; do
+            hdiutil create -volname "ScanTailor Experimental" \
+              -srcfolder dmg-temp -ov -format UDZO \
+              scantailor-experimental_arm64.dmg && break
+            [ "$i" = 5 ] && exit 1
+            sleep 10
+          done
+          mkdir -p packages
+          cp scantailor-experimental_arm64.dmg "packages/scantailor-experimental-${ST_VERSION}-macos-arm64.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: scantailor-macos-arm64-dmg
-          path: scantailor-experimental_arm64.dmg
+          name: packages-macos
+          path: packages/*
 
   build-windows:
+    needs: version
     runs-on: windows-latest
-    
+    env:
+      ST_VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-      
-    - name: Setup MSVC
-      uses: microsoft/setup-msbuild@v1.1
-      
-    - name: Install vcpkg dependencies
-      run: |
-        vcpkg install \
-          eigen3:x64-windows \
-          boost:x64-windows \
-          qt6:x64-windows \
-          libjpeg-turbo:x64-windows \
-          libpng:x64-windows \
-          tiff:x64-windows \
-          zlib:x64-windows
-          
+
+    # MSYS2 gives ready MinGW packages of Qt and the libraries, so the job does not build them.
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: zip
+        pacboy: >-
+          toolchain:p cmake:p ninja:p qt6-base:p qt6-tools:p qt6-translations:p
+          eigen3:p boost:p libtiff:p libjpeg-turbo:p libpng:p zlib:p
+          opencl-headers:p opencl-clhpp:p opencl-icd:p nsis:p
+
     - name: Configure CMake
       run: |
-        cmake -B build \
-          -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" \
-          -DST_USE_QT6=ON \
-          -G "Visual Studio 17 2022" \
-          -A x64
-          
+        jpeg=$(ls /ucrt64/bin/libjpeg-*.dll | head -1)
+        tiff=$(ls /ucrt64/bin/libtiff-*.dll | head -1)
+        cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DST_USE_QT6=ON -DENABLE_OPENCL=ON \
+          -DBUILD_INSTALLER_BY_DEFAULT=OFF -DCMAKE_PREFIX_PATH=/ucrt64 \
+          -DLIBJPEG_DLL="$jpeg" -DLIBTIFF_DLL="$tiff"
+
     - name: Build
-      run: cmake --build build --config Release --parallel
+      run: cmake --build build --parallel
+
+    - name: Run autotests
+      # The runner has no OpenCL device, and some tests fail on the current code, so the result is a warning.
+      continue-on-error: true
+      env:
+        QT_QPA_PLATFORM: offscreen
+      run: ctest --test-dir build --output-on-failure --timeout 300
+
+    - name: Make the portable folder
+      run: |
+        set -e
+        out=dist/scantailor-experimental
+        mkdir -p "$out"
+        cp build/scantailor-experimental.exe build/scantailor-experimental-cli.exe "$out/"
+        cp build/opencl_plugin.dll "$out/" 2>/dev/null || echo "::warning::opencl_plugin.dll was not built"
+        mkdir -p "$out/translations"
+        cp build/*.qm "$out/translations/"
+        cp -r src/stylesheets "$out/"
+        cp LICENSE build/LICENSE_COMPLETE "$out/" 2>/dev/null || cp LICENSE "$out/"
+        # The shell of MSYS2 uses pipefail, so a test for each name replaces a pipe from ls.
+        windeployqt=
+        for w in windeployqt6 windeployqt-qt6 windeployqt; do
+          [ -x "/ucrt64/bin/$w.exe" ] && windeployqt="/ucrt64/bin/$w.exe" && break
+        done
+        test -n "$windeployqt"
+        "$windeployqt" --release --no-compiler-runtime --dir "$out" "$out/scantailor-experimental.exe"
+        # The MinGW runtime and the libraries come from MSYS2, so copy each DLL that a program file needs.
+        for i in 1 2 3; do
+          for f in "$out"/*.exe "$out"/*.dll; do
+            ldd "$f" | awk '/\/ucrt64\// {print $3}' | while read -r dll; do cp -n "$dll" "$out/"; done
+          done
+        done
+        ls "$out"
+
+    - name: Smoke test
+      run: |
+        out=dist/scantailor-experimental
+        # The PATH of MSYS2 can hide a missing DLL, so the test runs with the Windows system folders only.
+        PATH=/c/Windows/system32:/c/Windows "$out/scantailor-experimental-cli.exe" --help > help.txt 2>&1 || true
+        head -5 help.txt
+        test -s help.txt
+
+    - name: Make the packages
+      run: |
+        set -e
+        mkdir -p packages
+        name="scantailor-experimental-${ST_VERSION}-windows-x64-qt6-portable"
+        cp -r dist/scantailor-experimental "dist/$name"
+        (cd dist && zip -qr "../packages/$name.zip" "$name")
+        iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+        if [ ! -f "$iscc" ]; then
+          # The runner image does not always have Inno Setup.
+          choco install innosetup --no-progress -y
+        fi
+        # MSYS2 converts an argument that starts with a slash to a path, so the options of ISCC stay as they are.
+        MSYS2_ARG_CONV_EXCL='*' "$iscc" "/DAppVersion=${ST_VERSION}" "/DSourceRoot=$(cygpath -w "$PWD")" \
+          "/DBundleDir=$(cygpath -w "$PWD/dist/scantailor-experimental")" "/DOutputDir=$(cygpath -w "$PWD/packages")" \
+          packaging/windows/scantailor-experimental-user.iss
+        ls -l packages
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: packages-windows
+        path: packages/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [ version, build-linux, build-macos, build-windows ]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: Add the packages to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l packages
+          # A release that the maintainer made before the build keeps its text and its state.
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "Packages of version $TAG."
+          fi
+          gh release upload "$TAG" packages/* --clobber

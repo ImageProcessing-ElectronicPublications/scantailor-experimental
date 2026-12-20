@@ -1,0 +1,39 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ '**.md', 'illustrations/**' ]
+  pull_request:
+    branches: [ main ]
+    paths-ignore: [ '**.md', 'illustrations/**' ]
+  schedule:
+    - cron: '33 23 * * 5'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    permissions:
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libeigen3-dev libboost-dev libjpeg-dev libpng-dev \
+            libtiff-dev zlib1g-dev opencl-headers ocl-icd-opencl-dev opencl-clhpp-headers \
+            qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libqt6opengl6-dev
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: c-cpp
+          build-mode: manual
+      - name: Build
+        # The tests are not a part of the program, so the analysis builds without them.
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DST_USE_QT6=ON -DENABLE_OPENCL=ON -DST_NO_TESTS=ON
+          cmake --build build --parallel $(nproc)
+      - uses: github/codeql-action/analyze@v3
