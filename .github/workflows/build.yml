@@ -290,7 +290,10 @@ jobs:
       continue-on-error: true
       env:
         QT_QPA_PLATFORM: offscreen
-      run: ctest --test-dir build --output-on-failure --timeout 300
+      run: |
+        # The tests load the Qt DLLs copied into build, so Qt looks for its plugins only there and shows a message box that never closes.
+        export QT_PLUGIN_PATH="$(cygpath -m /ucrt64/share/qt6/plugins)"
+        ctest --test-dir build --output-on-failure --timeout 300
 
     - name: Make the portable folder
       run: |
