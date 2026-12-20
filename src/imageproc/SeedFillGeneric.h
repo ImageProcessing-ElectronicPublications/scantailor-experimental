@@ -97,6 +97,12 @@ void seedFillSingleLine(
     }
 }
 
+// Both processNeighbor() and the spread loops use this bit, so they must agree on the bit order.
+inline uint32_t inQueueBit(int const x)
+{
+    return (uint32_t(1) << 31) >> (x & 31);
+}
+
 template<typename T, typename SpreadOp, typename MaskOp>
 inline void processNeighbor(
     SpreadOp spread_op, MaskOp mask_op,
@@ -105,13 +111,15 @@ inline void processNeighbor(
     Position<T> const& base_pos, int const x_delta, int const y_delta)
 {
     T const new_val(mask_op(*neighbor_mask, spread_op(this_val, *neighbor)));
-    if (new_val != *neighbor)
+    // A NaN is not equal to itself, so without this check a float NaN pixel returns to the queue forever.
+    bool const is_nan = !(new_val == new_val);
+    if (new_val != *neighbor && !is_nan)
     {
         *neighbor = new_val;
         int const x = base_pos.x + x_delta;
         int const y = base_pos.y + y_delta;
         uint32_t& in_queue_word = in_queue_line[x >> 5];
-        uint32_t const in_queue_mask = (uint32_t(1) << 31) >> (x & 31);
+        uint32_t const in_queue_mask = inQueueBit(x);
         if (!(in_queue_word & in_queue_mask))   // If not already in the queue.
         {
             queue.push(Position<T>(neighbor, neighbor_mask, x, y));
@@ -133,11 +141,13 @@ void spread4(
     {
         Position<T> const pos(queue.front());
         queue.pop();
+        uint32_t* const in_queue_line = in_queue_data + in_queue_stride * pos.y;
+        // The pixel may change again later, so it must be able to return to the queue.
+        in_queue_line[pos.x >> 5] &= ~inQueueBit(pos.x);
 
         T const this_val(*pos.seed);
         HTransition const ht(h_transitions[pos.x]);
         VTransition const vt(v_transitions[pos.y]);
-        uint32_t* const in_queue_line = in_queue_data + in_queue_stride * pos.y;
         T* seed;
         T const* mask;
 
@@ -188,11 +198,13 @@ void spread8(
     {
         Position<T> const pos(queue.front());
         queue.pop();
+        uint32_t* const in_queue_line = in_queue_data + in_queue_stride * pos.y;
+        // The pixel may change again later, so it must be able to return to the queue.
+        in_queue_line[pos.x >> 5] &= ~inQueueBit(pos.x);
 
         T const this_val(*pos.seed);
         HTransition const ht(h_transitions[pos.x]);
         VTransition const vt(v_transitions[pos.y]);
-        uint32_t* const in_queue_line = in_queue_data + in_queue_stride * pos.y;
         T* seed;
         T const* mask;
 
@@ -254,7 +266,7 @@ void spread8(
 
         // South-Western neighbor.
         seed = pos.seed + (seed_stride & vt.south_mask) + ht.west_delta;
-        mask = pos.mask + (seed_stride & vt.south_mask) + ht.west_delta;
+        mask = pos.mask + (mask_stride & vt.south_mask) + ht.west_delta;
         processNeighbor(
             spread_op, mask_op, queue, in_queue_line + (in_queue_stride & vt.south_mask),
             this_val, seed, mask, pos, ht.west_delta, 1 & vt.south_mask
