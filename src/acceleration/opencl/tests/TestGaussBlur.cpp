@@ -31,6 +31,7 @@
 #include <boost/test/unit_test.hpp>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include <cmath>
 
 namespace opencl
