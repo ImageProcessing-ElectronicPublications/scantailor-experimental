@@ -345,7 +345,11 @@ Task::processScaled(
         color_params.setMetricsOptions(generator.metrics);
         m_ptrSettings->setColorParams(m_pageId, color_params);
         OptionsWidget* const opt_widget = m_ptrFilter->optionsWidget();
-        opt_widget->preUpdateUI(m_pageId);
+        // The CLI has no options widget, so only the GUI updates it.
+        if (opt_widget)
+        {
+            opt_widget->preUpdateUI(m_pageId);
+        }
 
         if (write_speckles_file && speckles_img.isNull())
         {

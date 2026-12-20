@@ -161,8 +161,7 @@ ConsoleBatch::ConsoleBatch(::QString const project_file)
     std::shared_ptr<AcceleratableOperations> accel_ops;
     if (m_pAccelerationProvider) {
         try {
-            // Use public interface to get operations
-            accel_ops = std::shared_ptr<AcceleratableOperations>();
+            accel_ops = m_pAccelerationProvider->getOperations();
         } catch (...) {
             std::cerr << "Warning: Failed to get acceleration operations, using non-accelerated mode." << std::endl;
         }
@@ -235,8 +234,7 @@ ConsoleBatch::createCompositeTask(
     std::shared_ptr<AcceleratableOperations> accel_ops;
     if (m_pAccelerationProvider) {
         try {
-            // Use public interface to get operations
-            accel_ops = std::shared_ptr<AcceleratableOperations>();
+            accel_ops = m_pAccelerationProvider->getOperations();
         } catch (...) {
             std::cerr << "Warning: Failed to get acceleration operations, using non-accelerated mode." << std::endl;
         }
