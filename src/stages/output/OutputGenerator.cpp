@@ -1674,7 +1674,7 @@ OutputGenerator::generatePatternsForAllDirections(
     Grid<char> pattern270(pattern_height, pattern_width);
 
     // pattern -> pattern0
-    memcpy(pattern0.data(), pattern, pattern_width*pattern_height);
+    memcpy(pattern0.data(), pattern, static_cast<size_t>(pattern_width)*pattern_height);
 
     // pattern0 -> pattern90
     for (int y = 0; y < pattern_height; ++y)

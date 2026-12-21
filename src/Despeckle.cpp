@@ -398,7 +398,7 @@ void voronoi(ConnectivityMap& cmap, std::vector<Distance>& dist)
     int const height = cmap.size().height() + 2;
 
     assert(dist.empty());
-    dist.resize(width * height, Distance::zero());
+    dist.resize(static_cast<size_t>(width) * height, Distance::zero());
 
     std::vector<uint32_t> sqdists(width * 2, 0);
     uint32_t* prev_sqdist_line = &sqdists[0];

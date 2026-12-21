@@ -281,7 +281,7 @@ ConnectivityMap::ConnectivityMap(
     int const width = size.width();
     int const height = size.height();
 
-    m_data.resize((width + 2) * (height + 2), BACKGROUND);
+    m_data.resize(static_cast<size_t>(width + 2) * (height + 2), BACKGROUND);
     m_stride = width + 2;
     m_pData = &m_data[0] + 1 + m_stride;
 

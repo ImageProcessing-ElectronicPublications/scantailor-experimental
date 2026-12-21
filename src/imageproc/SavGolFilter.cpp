@@ -119,7 +119,7 @@ GrayImage savGolFilter(
     // Allocate a 16-byte aligned temporary storage.
     // That may help the compiler to emit efficient SSE code.
     int const temp_stride = (width + 3) & ~3;
-    AlignedArray<float, 4> temp_array(temp_stride * (height + kh - 1));
+    AlignedArray<float, 4> temp_array(static_cast<size_t>(temp_stride) * (height + kh - 1));
     AlignedArray<float, 4> line_buffer(width + kw - 1);
 
     // Horizontal pass.

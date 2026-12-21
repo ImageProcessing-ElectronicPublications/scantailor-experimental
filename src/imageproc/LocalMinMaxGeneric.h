@@ -316,7 +316,7 @@ void localMinMaxGeneric(
         return;
     }
 
-    std::vector<T> temp(input_size.width() * input_size.height());
+    std::vector<T> temp(static_cast<size_t>(input_size.width()) * input_size.height());
     int const temp_stride = input_size.width();
 
     detail::local_min_max::horizontalPass(

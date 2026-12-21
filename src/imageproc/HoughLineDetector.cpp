@@ -100,7 +100,7 @@ HoughLineDetector::HoughLineDetector(
 
     m_histWidth = max_bin + 1;
     m_histHeight = num_angles;
-    m_histogram.resize(m_histWidth * m_histHeight, 0);
+    m_histogram.resize(static_cast<size_t>(m_histWidth) * m_histHeight, 0);
 }
 
 void

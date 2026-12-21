@@ -423,7 +423,7 @@ unsigned int grayBiModalTiledValue(
     unsigned int const y1w = (y1 < h) ? y1 : h;
     unsigned int const x2w = (x2 < w) ? x2 : w;
     unsigned int const y2w = (y2 < h) ? y2 : h;
-    uint64_t const wsize = (y2w - y1w) * (x2w - x1w);
+    uint64_t const wsize = static_cast<uint64_t>(y2w - y1w) * (x2w - x1w);
 
     if (wsize > 0)
     {
@@ -711,7 +711,7 @@ void grayBGtoMap(
     // sum(background) for background pixels (background <= original).
     uint64_t sum_bg = 0;
     uint64_t sum_contour = 0;
-    uint64_t src_size = w * h;
+    uint64_t src_size = static_cast<uint64_t>(w) * h;
     for (int y = 0; y < h; y++)
     {
         for (int x = 0; x < w; x++)

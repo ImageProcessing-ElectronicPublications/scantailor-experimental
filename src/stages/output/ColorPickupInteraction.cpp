@@ -143,7 +143,7 @@ ColorPickupInteraction::takeColor()
 
     // We are going to take a median color using the bit-mixing technique.
     std::vector<uint32_t> bitmixed_colors;
-    bitmixed_colors.reserve(width * height);
+    bitmixed_colors.reserve(static_cast<size_t>(width) * height);
 
     // Take colors from the circle.
     for (int y = 0; y < height; ++y, line += stride)

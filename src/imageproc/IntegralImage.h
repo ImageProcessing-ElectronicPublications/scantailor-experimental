@@ -116,7 +116,7 @@ IntegralImage<T>::init(int const width, int const height)
     m_width = width;
     m_height = height;
 
-    m_pData = new T[width * height];
+    m_pData = new T[static_cast<size_t>(width) * height];
 
     // Initialize the first (fake) row.
     // As for the fake column, we initialize its elements in beginRow().
