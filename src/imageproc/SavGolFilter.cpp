@@ -182,29 +182,36 @@ GrayImage savGolFilter(
         }
     }
 
-    // Vertical pass.
-    for (int x = 0; x < width; ++x)
+    // Do the vertical pass one row at a time, so that the loop reads memory in sequence.
+    AlignedArray<float, 4> sum_line(width);
+    float const* p_tmp = temp_array.data();
+    uint8_t* p_dst = dst_data;
+    for (int y = 0; y < height; ++y)
     {
-        float const* p_tmp = temp_array.data() + x;
-        uint8_t* p_dst = dst_data + x;
-
-        for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
         {
-            float const* p_tmp1 = p_tmp;
-            float sum = 0.5f; // For rounding purposes.
-
-            for (int i = 0; i < kh; ++i)
-            {
-                sum += *p_tmp1 * vert_kernel[i];
-                p_tmp1 += temp_stride;
-            }
-
-            int const val = static_cast<int>(sum);
-            *p_dst = static_cast<uint8_t>(qBound(0, val, 255));
-
-            p_dst += dst_stride;
-            p_tmp += temp_stride;
+            sum_line[x] = 0.5f; // The 0.5 makes the cast round to the nearest value.
         }
+
+        float const* p_tmp1 = p_tmp;
+        for (int i = 0; i < kh; ++i)
+        {
+            float const k = vert_kernel[i];
+            for (int x = 0; x < width; ++x)
+            {
+                sum_line[x] += p_tmp1[x] * k;
+            }
+            p_tmp1 += temp_stride;
+        }
+
+        for (int x = 0; x < width; ++x)
+        {
+            int const val = static_cast<int>(sum_line[x]);
+            p_dst[x] = static_cast<uint8_t>(qBound(0, val, 255));
+        }
+
+        p_dst += dst_stride;
+        p_tmp += temp_stride;
     }
 
     return dst;

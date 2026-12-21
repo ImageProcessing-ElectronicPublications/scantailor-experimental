@@ -245,32 +245,58 @@ void gaussBlurGeneric(QSize const size, float const h_sigma, float const v_sigma
         gauss_blur_impl::FilterParams const p(v_sigma);
         float const B2 = p.B * p.B;
 
-        for (int x = 0; x < width; ++x)
+        // The recursion runs row by row for all columns at once, so that the loop reads memory in sequence.
+        float* const int_data = intermediate_image.data();
+        boost::scoped_array<float> const state(new float[4 * width]);
+        float* const init_line = &state[0];
+
+        // Forward pass, with the unscaled values kept in intermediate_image.
         {
-            // Forward pass.
-            SrcIt inp_it = input + x;
-            float pixel = float_reader(*inp_it);
-            float* p_w = &w[3];
-            p_w[-1] = p_w[-2] = p_w[-3] = pixel * p.A;
-
-            for (int y = 0; y < height; ++y)
+            SrcIt inp_it = input;
+            for (int x = 0; x < width; ++x)
             {
-                pixel = float_reader(*inp_it);
-                *p_w = pixel + p.a1 * p_w[-1] + p.a2 * p_w[-2] + p.a3 * p_w[-3];
-                inp_it += input_stride;
-                ++p_w;
+                init_line[x] = float_reader(*(inp_it + x)) * p.A;
             }
+        }
+        for (int y = 0; y < height; ++y)
+        {
+            SrcIt const inp_line = input + y * input_stride;
+            float const* w1 = y >= 1 ? int_data + (y - 1) * intermediate_stride : init_line;
+            float const* w2 = y >= 2 ? int_data + (y - 2) * intermediate_stride : init_line;
+            float const* w3 = y >= 3 ? int_data + (y - 3) * intermediate_stride : init_line;
+            float* p_w = int_data + y * intermediate_stride;
+            for (int x = 0; x < width; ++x)
+            {
+                float const pixel = float_reader(*(inp_line + x));
+                p_w[x] = pixel + p.a1 * w1[x] + p.a2 * w2[x] + p.a3 * w3[x];
+            }
+        }
 
-            // Backward pass.
-            //calcBackwardPassInitialConditions(p, p_w, pixel);
-            p_w[0] = p_w[1] = p_w[2] = p_w[-1] * p.A;
-            float* p_int = intermediate_image.data() + x + height * intermediate_stride;
+        // Backward pass, with the unscaled values of the 3 rows below in a ring of 3 lines.
+        {
+            float* ring[3] = { &state[width], &state[2 * width], &state[3 * width] };
+            float const* last = int_data + (height - 1) * intermediate_stride;
+            for (int x = 0; x < width; ++x)
+            {
+                ring[0][x] = ring[1][x] = ring[2][x] = last[x] * p.A;
+            }
+            // The slots r1, r2 and r3 hold the rows y + 1, y + 2 and y + 3.
+            int r1 = 0;
             for (int y = height - 1; y >= 0; --y)
             {
-                --p_w;
-                p_int -= intermediate_stride;
-                *p_w = *p_w + p.a1 * p_w[1] + p.a2 * p_w[2] + p.a3 * p_w[3];
-                *p_int = *p_w * B2; // Re-scale by B^2.
+                int const r2 = r1 == 2 ? 0 : r1 + 1;
+                int const r3 = r2 == 2 ? 0 : r2 + 1;
+                float const* w1 = ring[r1];
+                float const* w2 = ring[r2];
+                float* w3 = ring[r3];
+                float* p_int = int_data + y * intermediate_stride;
+                for (int x = 0; x < width; ++x)
+                {
+                    float const val = p_int[x] + p.a1 * w1[x] + p.a2 * w2[x] + p.a3 * w3[x];
+                    w3[x] = val;
+                    p_int[x] = val * B2; // Re-scale by B^2.
+                }
+                r1 = r3;
             }
         }
     }
