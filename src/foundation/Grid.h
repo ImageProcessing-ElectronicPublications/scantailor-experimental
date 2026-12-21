@@ -182,7 +182,7 @@ Grid<Node>::Grid()
 
 template<typename Node>
 Grid<Node>::Grid(int width, int height, int padding)
-    :	m_storage(new Node[(width + padding*2) * (height + padding*2)]),
+    :	m_storage(new Node[static_cast<size_t>(width + padding*2) * (height + padding*2)]),
       m_pData(m_storage.get() + (width + padding*2)*padding + padding),
       m_width(width),
       m_height(height),
@@ -193,15 +193,15 @@ Grid<Node>::Grid(int width, int height, int padding)
 
 template<typename Node>
 Grid<Node>::Grid(Grid const& other)
-    :	m_storage(new Node[(other.stride() * (other.height() + other.padding() * 2))]),
+    :	m_storage(new Node[(static_cast<size_t>(other.stride()) * (other.height() + other.padding() * 2))]),
       m_pData(m_storage.get() + other.stride()*other.padding() + other.padding()),
       m_width(other.width()),
       m_height(other.height()),
       m_stride(other.stride()),
       m_padding(other.padding())
 {
-    int const len = m_stride * (m_height + m_padding * 2);
-    for (int i = 0; i < len; ++i)
+    size_t const len = static_cast<size_t>(m_stride) * (m_height + m_padding * 2);
+    for (size_t i = 0; i < len; ++i)
     {
         m_storage[i] = other.m_storage[i];
     }

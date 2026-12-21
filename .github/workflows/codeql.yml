@@ -1,10 +1,8 @@
 name: CodeQL
 
+# No pull_request trigger, because each PR waited about 13 minutes for the analysis and nobody reads its PR results.
 on:
   push:
-    branches: [ main ]
-    paths-ignore: [ '**.md', 'illustrations/**' ]
-  pull_request:
     branches: [ main ]
     paths-ignore: [ '**.md', 'illustrations/**' ]
   schedule:

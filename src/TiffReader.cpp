@@ -387,7 +387,7 @@ TiffReader::readImage(QIODevice& device, int const page_num)
         }
         else
         {
-            TiffBuffer<uint32_t>(info.width * info.height).swap(tmp_buffer);
+            TiffBuffer<uint32_t>(static_cast<tsize_t>(info.width) * info.height).swap(tmp_buffer);
             if (!TIFFReadRGBAImageOriented(tif.handle(), info.width, info.height,
                                            tmp_buffer.data(), ORIENTATION_TOPLEFT, 0))
             {

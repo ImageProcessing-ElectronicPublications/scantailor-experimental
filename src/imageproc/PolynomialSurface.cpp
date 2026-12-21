@@ -145,7 +145,7 @@ PolynomialSurface::render(QSize const& size) const
     double const xscale = calcScale(width);
     double const yscale = calcScale(height);
 
-    AlignedArray<float, 4> vert_matrix(num_coeffs * height);
+    AlignedArray<float, 4> vert_matrix(static_cast<size_t>(num_coeffs) * height);
     float* out = &vert_matrix[0];
     for (int y = 0; y < height; ++y)
     {
@@ -161,7 +161,7 @@ PolynomialSurface::render(QSize const& size) const
         }
     }
 
-    AlignedArray<float, 4> hor_matrix(num_coeffs * width);
+    AlignedArray<float, 4> hor_matrix(static_cast<size_t>(num_coeffs) * width);
     out = &hor_matrix[0];
     for (int x = 0; x < width; ++x)
     {

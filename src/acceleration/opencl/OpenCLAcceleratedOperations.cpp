@@ -481,11 +481,11 @@ OpenCLAcceleratedOperations::hitMissReplaceInPlaceUnguarded(
     cl::Event evt;
 
     cl::Buffer const work_buffer(
-        m_context, CL_MEM_READ_WRITE, img.wordsPerLine() * img.height() * sizeof(uint32_t));
+        m_context, CL_MEM_READ_WRITE, static_cast<size_t>(img.wordsPerLine()) * img.height() * sizeof(uint32_t));
     OpenCLGrid<uint32_t> work_grid(work_buffer, img.wordsPerLine(), img.height(), /*padding=*/0);
 
     cl::Buffer const tmp_buffer(
-        m_context, CL_MEM_READ_WRITE, img.wordsPerLine() * img.height() * sizeof(uint32_t));
+        m_context, CL_MEM_READ_WRITE, static_cast<size_t>(img.wordsPerLine()) * img.height() * sizeof(uint32_t));
     OpenCLGrid<uint32_t> tmp_grid(tmp_buffer, img.wordsPerLine(), img.height(), /*padding=*/0);
 
     // Copy from host memory into work_grid.

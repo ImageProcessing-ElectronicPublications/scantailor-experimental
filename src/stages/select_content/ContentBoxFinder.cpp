@@ -646,7 +646,7 @@ ContentBoxFinder::inPlaceRemoveAreasTouchingBorders(
 
     uint16_t const max_spread_dist = std::min(width, height) / 4;
 
-    std::vector<uint16_t> map((width + 2) * (height + 2), ~uint16_t(0));
+    std::vector<uint16_t> map(static_cast<size_t>(width + 2) * (height + 2), ~uint16_t(0));
 
     uint32_t* cb_line = content_blocks.data();
     int const cb_stride = content_blocks.wordsPerLine();
@@ -1009,7 +1009,7 @@ ContentBoxFinder::estimateTextMask(
             for (int i = first; i <= last; ++i)
             {
                 int const val = hist[i];
-                weighted_y += val * i;
+                weighted_y += static_cast<int64_t>(val) * i;
                 total_weight += val;
             }
 

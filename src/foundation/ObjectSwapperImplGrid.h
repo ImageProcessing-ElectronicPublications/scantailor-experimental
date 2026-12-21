@@ -73,7 +73,7 @@ ObjectSwapperImpl<Grid<Node> >::swapIn()
         return grid;
     }
 
-    size_t const bytes = (m_width + m_padding*2) * (m_height + m_padding*2) * sizeof(Node);
+    size_t const bytes = static_cast<size_t>(m_width + m_padding*2) * (m_height + m_padding*2) * sizeof(Node);
     qint64 file_size = file.size();
     if (file_size < 0 || (quint64)file_size > SIZE_MAX || (size_t)file_size != bytes)
     {
@@ -110,7 +110,7 @@ ObjectSwapperImpl<Grid<Node> >::swapOut(boost::shared_ptr<Grid<Node> > const& ob
     AutoRemovingFile remover(file.fileName());
     file.setAutoRemove(false);
 
-    size_t const bytes = (m_width + m_padding*2) * (m_height + m_padding*2) * sizeof(Node);
+    size_t const bytes = static_cast<size_t>(m_width + m_padding*2) * (m_height + m_padding*2) * sizeof(Node);
     file.write((char const*)obj->paddedData(), bytes);
 
     m_file = remover;

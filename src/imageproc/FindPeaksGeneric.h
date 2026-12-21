@@ -129,7 +129,7 @@ void findPeaksInPlaceGeneric(
         return;
     }
 
-    std::vector<T> raised(size.width() * size.height());
+    std::vector<T> raised(static_cast<size_t>(size.width()) * size.height());
     int const raised_stride = size.width();
 
     detail::find_peaks::raiseAllButPeaks(
@@ -179,7 +179,7 @@ BinaryImage findPeaksGeneric(
         return BinaryImage();
     }
 
-    std::vector<T> raised(size.width() * size.height());
+    std::vector<T> raised(static_cast<size_t>(size.width()) * size.height());
     int const raised_stride = size.width();
 
     detail::find_peaks::raiseAllButPeaks(

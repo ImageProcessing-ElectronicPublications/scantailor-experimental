@@ -112,7 +112,7 @@ InfluenceMap::init(
 
     m_size = cmap.size();
     m_stride = width;
-    m_data.resize(width * height);
+    m_data.resize(static_cast<size_t>(width) * height);
     m_pData = &m_data[0] + width + 1;
     m_maxLabel = cmap.maxLabel();
 
@@ -120,7 +120,7 @@ InfluenceMap::init(
 
     Cell* cell = &m_data[0];
     uint32_t const* label = cmap.paddedData();
-    for (int i = width * height; i > 0; --i)
+    for (size_t i = static_cast<size_t>(width) * height; i > 0; --i)
     {
         assert(*label <= cmap.maxLabel());
         cell->label = *label;

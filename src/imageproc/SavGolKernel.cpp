@@ -86,7 +86,7 @@ SavGolKernel::SavGolKernel(
     }
 
     m_leastSquaresDecomp.compute(AtA);
-    AlignedArray<float, 4>(m_width * m_height).swap(m_kernel);
+    AlignedArray<float, 4>(static_cast<size_t>(m_width) * m_height).swap(m_kernel);
 
     recalcForOrigin(origin);
 }
