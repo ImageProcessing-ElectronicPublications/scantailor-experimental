@@ -20,6 +20,8 @@
 
 #include <vector>
 #include <iostream>
+#include <set>
+#include <string>
 #include <assert.h>
 #include <algorithm>
 #include <atomic>
@@ -189,7 +191,7 @@ ConsoleBatch::ConsoleBatch(::QString const project_file)
 }
 
 
-BackgroundTaskPtr
+IntrusivePtr<LoadFileTask>
 ConsoleBatch::createCompositeTask(
     PageInfo const& page,
     int const last_filter_idx)
@@ -258,13 +260,49 @@ ConsoleBatch::createCompositeTask(
         }
     }
     
-    return BackgroundTaskPtr(
+    return IntrusivePtr<LoadFileTask>(
                new LoadFileTask(
                    BackgroundTask::BATCH, page,
                    accel_ops,
                    m_ptrThumbnailCache, m_ptrPages, fix_orientation_task
                )
            );
+}
+
+
+void
+ConsoleBatch::checkImageFiles() const
+{
+    std::set<QString> checked;
+    int bad_files = 0;
+    PageSequence const images = m_ptrPages->toPageSequence(IMAGE_VIEW);
+    for (unsigned i = 0; i < images.numPages(); i++)
+    {
+        QString const path = images.pageAt(i).imageId().filePath();
+        if (!checked.insert(path).second)
+        {
+            continue;
+        }
+        QFileInfo const file(path);
+        QString const native_path = QDir::toNativeSeparators(file.absoluteFilePath());
+        if (!file.exists())
+        {
+            std::cerr << "Error: The image file does not exist: " << native_path.toLocal8Bit().constData() << std::endl;
+            ++bad_files;
+        }
+        else if (!file.isFile() || !file.isReadable())
+        {
+            std::cerr << "Error: The image file cannot be read: " << native_path.toLocal8Bit().constData() << std::endl;
+            ++bad_files;
+        }
+    }
+
+    if (bad_files > 0)
+    {
+        throw std::runtime_error(
+            "Error: " + std::to_string(bad_files) + " image file(s) are missing or cannot be read. No page was processed."
+        );
+    }
 }
 
 
@@ -361,6 +399,9 @@ ConsoleBatch::process()
 {
     CommandLine const& cli = CommandLine::get();
 
+    // A missing file gives only an error result without a message, so check all files before the first stage.
+    checkImageFiles();
+
     int startFilterIdx = m_ptrStages->fixOrientationFilterIdx();
     if (cli.hasStartFilterIdx())
     {
@@ -389,10 +430,11 @@ ConsoleBatch::process()
         PageSequence page_sequence = m_ptrPages->toPageSequence(PAGE_VIEW);
         setupFilter(j, page_sequence.selectAll());
         std::mutex mutex;
+        int failed_pages = 0;
         runPages(int(page_sequence.numPages()), threads, [&](int const i)
         {
             PageInfo const page = page_sequence.pageAt(i);
-            BackgroundTaskPtr bgTask;
+            IntrusivePtr<LoadFileTask> bgTask;
             {
                 // createCompositeTask() changes the debug member, and the output lines must not mix.
                 std::lock_guard<std::mutex> const lock(mutex);
@@ -401,7 +443,25 @@ ConsoleBatch::process()
                 bgTask = createCompositeTask(page, j);
             }
             (*bgTask)();
+            if (bgTask->loadFailed())
+            {
+                std::lock_guard<std::mutex> const lock(mutex);
+                std::cerr << "Error: The image cannot be loaded: "
+                          << QDir::toNativeSeparators(QFileInfo(page.imageId().filePath()).absoluteFilePath()).toLocal8Bit().constData();
+                if (page.imageId().isMultiPageFile())
+                {
+                    std::cerr << " (page " << page.imageId().page() << ")";
+                }
+                std::cerr << std::endl;
+                ++failed_pages;
+            }
         });
+        if (failed_pages > 0)
+        {
+            throw std::runtime_error(
+                "Error: " + std::to_string(failed_pages) + " page(s) failed because their images cannot be loaded."
+            );
+        }
     }
 }
 
