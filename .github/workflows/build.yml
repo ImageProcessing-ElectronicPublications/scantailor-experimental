@@ -46,6 +46,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       ST_VERSION: ${{ needs.version.outputs.version }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
     strategy:
       fail-fast: false
       matrix:
@@ -67,17 +68,32 @@ jobs:
         # POCL is an OpenCL platform on the CPU, so the OpenCL tests run without a GPU.
         sudo apt-get install -y build-essential cmake ninja-build pkg-config libeigen3-dev \
           libboost-dev libboost-test-dev libjpeg-dev libpng-dev libtiff-dev zlib1g-dev \
-          opencl-headers ocl-icd-opencl-dev opencl-clhpp-headers pocl-opencl-icd clinfo $qt
+          opencl-headers ocl-icd-opencl-dev opencl-clhpp-headers pocl-opencl-icd clinfo ccache $qt
         clinfo -l || true
+
+    # The compile step takes most of the job time, so ccache keeps the objects of earlier runs.
+    - name: Restore the ccache folder
+      # A release tag builds all files again, so that no object of an earlier run goes into the release.
+      if: github.ref_type != 'tag'
+      uses: actions/cache@v4
+      with:
+        path: .ccache
+        key: ccache-linux-qt${{ matrix.qt }}-${{ github.sha }}
+        restore-keys: ccache-linux-qt${{ matrix.qt }}-
 
     - name: Configure CMake
       run: |
         qt6=OFF
         [ "${{ matrix.qt }}" = 6 ] && qt6=ON
-        cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DST_USE_QT6=$qt6 -DENABLE_OPENCL=ON -DCMAKE_INSTALL_PREFIX=/usr
+        ccache --set-config=max_size=500M
+        ccache --zero-stats
+        cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DST_USE_QT6=$qt6 -DENABLE_OPENCL=ON -DCMAKE_INSTALL_PREFIX=/usr \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
     - name: Build
-      run: cmake --build build --parallel $(nproc)
+      run: |
+        cmake --build build --parallel $(nproc)
+        ccache --show-stats
 
     - name: Run autotests
       # Some tests fail on the current code, so the result is a warning until they are fixed.
@@ -124,6 +140,7 @@ jobs:
     runs-on: macos-15
     env:
       ST_VERSION: ${{ needs.version.outputs.version }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
     needs: version
     steps:
       - uses: actions/checkout@v4
@@ -153,11 +170,25 @@ jobs:
           PY
 
       - name: Install dependencies
-        run: brew install cmake ninja eigen@3 boost libtiff jpeg-turbo libpng webp
+        run: brew install cmake ninja eigen@3 boost libtiff jpeg-turbo libpng webp ccache
+
+      # The compile step takes most of the job time, so ccache keeps the objects of earlier runs.
+      - name: Restore the ccache folder
+        # A release tag builds all files again, so that no object of an earlier run goes into the release.
+        if: github.ref_type != 'tag'
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-macos-${{ github.sha }}
+          restore-keys: ccache-macos-
 
       - name: Configure
         run: |
+          ccache --set-config=max_size=500M
+          ccache --zero-stats
           cmake -S . -B build -G Ninja \
+            -D CMAKE_C_COMPILER_LAUNCHER=ccache \
+            -D CMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -D CMAKE_BUILD_TYPE=Release \
             -D CMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -D ST_USE_QT6=ON \
@@ -169,7 +200,9 @@ jobs:
             -D CMAKE_PREFIX_PATH="$QT_ROOT_DIR;$(brew --prefix eigen@3);$(brew --prefix boost)"
 
       - name: Build
-        run: cmake --build build --parallel
+        run: |
+          cmake --build build --parallel
+          ccache --show-stats
 
       - name: Run autotests
         # Some tests fail on the current code, so the result is a warning until they are fixed.
