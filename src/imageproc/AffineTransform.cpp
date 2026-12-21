@@ -80,6 +80,78 @@ static QSizeF calcSrcUnitSize(QTransform const& xform, QSizeF const& min)
            );
 }
 
+// A multiply by a rounded-up reciprocal is exact for these small sums and avoids a slow div for each pixel.
+class SmallDivider
+{
+public:
+    explicit SmallDivider(unsigned divisor)
+        : m_half(divisor >> 1), m_mul(((uint64_t(1) << 32) + divisor - 1) / divisor) {}
+
+    unsigned roundedDiv(unsigned sum) const
+    {
+        // The result is exact while sum < 256 * divisor and divisor <= 1024, which the callers make sure of.
+        return unsigned((uint64_t(sum + m_half) * m_mul) >> 32);
+    }
+private:
+    unsigned m_half;
+    uint64_t m_mul;
+};
+
+// Only integer mixers get the 2x2 path, because a float sum depends on the order of the additions.
+template<typename Mixer>
+struct QuadMixer
+{
+    enum { enabled = 0 };
+
+    template<typename StorageUnit>
+    static StorageUnit mix(StorageUnit const*, StorageUnit const*, int, int,
+                           unsigned, unsigned, unsigned, unsigned, SmallDivider const&)
+    {
+        return StorageUnit();
+    }
+};
+
+template<>
+struct QuadMixer<GrayColorMixer<uint32_t>>
+{
+    enum { enabled = 1 };
+
+    static uint8_t mix(uint8_t const* top, uint8_t const* bottom, int left, int right,
+                       unsigned wl, unsigned wr, unsigned wt, unsigned wb, SmallDivider const& divider)
+    {
+        unsigned const sum = (top[left] * wl + top[right] * wr) * wt
+                             + (bottom[left] * wl + bottom[right] * wr) * wb;
+        return static_cast<uint8_t>(divider.roundedDiv(sum));
+    }
+};
+
+template<>
+struct QuadMixer<RgbColorMixer<uint32_t>>
+{
+    enum { enabled = 1 };
+
+    static unsigned channel(uint32_t tl, uint32_t tr, uint32_t bl, uint32_t br, int shift,
+                            unsigned wl, unsigned wr, unsigned wt, unsigned wb, SmallDivider const& divider)
+    {
+        unsigned const sum = (((tl >> shift) & 0xFF) * wl + ((tr >> shift) & 0xFF) * wr) * wt
+                             + (((bl >> shift) & 0xFF) * wl + ((br >> shift) & 0xFF) * wr) * wb;
+        return divider.roundedDiv(sum);
+    }
+
+    static uint32_t mix(uint32_t const* top, uint32_t const* bottom, int left, int right,
+                        unsigned wl, unsigned wr, unsigned wt, unsigned wb, SmallDivider const& divider)
+    {
+        uint32_t const tl = top[left];
+        uint32_t const tr = top[right];
+        uint32_t const bl = bottom[left];
+        uint32_t const br = bottom[right];
+        uint32_t const r = channel(tl, tr, bl, br, 16, wl, wr, wt, wb, divider);
+        uint32_t const g = channel(tl, tr, bl, br, 8, wl, wr, wt, wb, divider);
+        uint32_t const b = channel(tl, tr, bl, br, 0, wl, wr, wt, wb, divider);
+        return uint32_t(0xff000000) | (r << 16) | (g << 8) | b;
+    }
+};
+
 template<typename StorageUnit, typename Mixer>
 static void affineTransformGeneric(
     StorageUnit const* const src_data, int const src_stride, QSize const src_size,
@@ -106,6 +178,10 @@ static void affineTransformGeneric(
     int const src32_unit_w = std::max<int>(1, qRound(src32_unit_size.width()));
     int const src32_unit_h = std::max<int>(1, qRound(src32_unit_size.height()));
 
+    // A source box of at most 32x32 units covers at most 2x2 source pixels, so a pixel inside the source needs no edge checks.
+    bool const quad_path = QuadMixer<Mixer>::enabled && src32_unit_w <= 32 && src32_unit_h <= 32;
+    SmallDivider const quad_divider(quad_path ? unsigned(src32_unit_w * src32_unit_h) : 1u);
+
     for (int dy = 0; dy < dh; ++dy, dst_line += dst_stride)
     {
         double const f_dy_center = dy + 0.5;
@@ -127,6 +203,19 @@ static void affineTransformGeneric(
             int src_bottom = (src32_bottom - 1) >> 5; // inclusive
             assert(src_bottom >= src_top);
             assert(src_right >= src_left);
+
+            if (quad_path && src_left >= 0 && src_top >= 0 && src_right < sw && src_bottom < sh)
+            {
+                unsigned const wl = src_left == src_right ? src32_unit_w : 32 - (src32_left & 31);
+                unsigned const wt = src_top == src_bottom ? src32_unit_h : 32 - (src32_top & 31);
+                StorageUnit const* const top_line = src_data + (size_t)src_top * (size_t)src_stride;
+                StorageUnit const* const bottom_line = src_data + (size_t)src_bottom * (size_t)src_stride;
+                dst_line[dx] = QuadMixer<Mixer>::mix(
+                                   top_line, bottom_line, src_left, src_right,
+                                   wl, src32_unit_w - wl, wt, src32_unit_h - wt, quad_divider
+                               );
+                continue;
+            }
 
             if (src_bottom < 0 || src_right < 0 || src_left >= sw || src_top >= sh)
             {
