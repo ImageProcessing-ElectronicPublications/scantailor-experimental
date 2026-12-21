@@ -355,7 +355,12 @@ ContentBoxFinder::findContentBox(
         dbg->add(content_blocks, "except_bordering");
     }
 
-    BinaryImage text_mask(estimateTextMask(content, content_blocks, dbg));
+    // --disable-content-text-mask keeps all content blocks, because the text mask can cut pictures and tables from the box.
+    BinaryImage text_mask(content_blocks);
+    if (CommandLine::get().hasContentText())
+    {
+        text_mask = estimateTextMask(content, content_blocks, dbg);
+    }
     if (dbg)
     {
         QImage text_mask_visualized(content.size(), QImage::Format_ARGB32_Premultiplied);

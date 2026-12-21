@@ -248,6 +248,8 @@ CommandLine::setup()
     m_colorMode = fetchColorMode();
     m_contentDetection = fetchContentDetection();
     m_contentRect = fetchContentRect();
+    m_matchLayout = fetchMatchLayout();
+    m_matchLayoutTolerance = fetchMatchLayoutTolerance();
     m_orientation = fetchOrientation();
     m_threshold = fetchThreshold();
     m_deskewAngle = fetchDeskewAngle();
@@ -296,15 +298,21 @@ CommandLine::printHelp()
     std::cout << "\t--orientation=<left|right|upsidedown|none>\n\t\t\t\t\t\t-- default: none" << "\n";
     std::cout << "\t--rotate=<0.0...360.0>\t\t\t-- it also sets deskew to manual mode" << "\n";
     std::cout << "\t--deskew=<auto|manual>\t\t\t-- default: auto" << "\n";
+    std::cout << "\t--disable-content-detection\t\t-- default: enabled; when disabled, the content box is the whole page (manual mode)" << "\n";
+    std::cout << "\t\t\t\t\t\t   it and --content-box change a page with a content box only with --start-filter=4 or lower" << "\n";
+    std::cout << "\t--disable-content-text-mask\n\t\t\t\t\t\t-- disable using text mask to estimate a content box" << "\n";
     std::cout << "\t--content-detection=<cautious|normal|aggressive>\n\t\t\t\t\t\t-- default: normal" << "\n";
     std::cout << "\t--content-box=<<left_offset>x<top_offset>:<width>x<height>>" << "\n";
-    std::cout << "\t\t\t\t\t\t-- if set the content detection is se to manual mode" << "\n";
+    std::cout << "\t\t\t\t\t\t-- if set the content detection is set to manual mode" << "\n";
     std::cout << "\t\t\t\t\t\t   example: --content-box=100x100:1500x2500" << "\n";
     std::cout << "\t--margins=<number>\t\t\t-- sets left, top, right and bottom margins in percent." << "\n";
     std::cout << "\t\t--margins-left=<number>" << "\n";
     std::cout << "\t\t--margins-right=<number>" << "\n";
     std::cout << "\t\t--margins-top=<number>" << "\n";
     std::cout << "\t\t--margins-bottom=<number>" << "\n";
+    std::cout << "\t--match-layout=<true|false|scale|affine>\t-- default: true (grow margins); scale and affine are the other match modes of STEX" << "\n";
+    std::cout << "\t--match-layout-tolerance=<0.0...>\t-- default: off; a page whose image aspect ratio differs by more than this" << "\n";
+    std::cout << "\t\t\t\t\t\t   from most pages gets no size match" << "\n";
     std::cout << "\t--alignment=center\t\t\t-- sets vertical and horizontal alignment to center" << "\n";
     std::cout << "\t\t--alignment-vertical=<top|center|bottom>" << "\n";
     std::cout << "\t\t--alignment-horizontal=<left|center|right>" << "\n";
@@ -461,15 +469,64 @@ CommandLine::fetchContentRect()
     if (!hasContentRect())
         return QRectF();
 
-    QRegularExpression rx("([\\d\\.]+)x([\\d\\.]+):([\\d\\.]+)x([\\d\\.]+)");
+    QRegularExpression rx("^([\\d\\.]+)x([\\d\\.]+):([\\d\\.]+)x([\\d\\.]+)$");
 
     if ((rx_match = rx.match(m_options["content-box"])).hasMatch())
     {
-        return QRectF(rx_match.captured(1).toFloat(), rx_match.captured(2).toFloat(), rx_match.captured(3).toFloat(), rx_match.captured(4).toFloat());
+        QRectF const rect(rx_match.captured(1).toFloat(), rx_match.captured(2).toFloat(), rx_match.captured(3).toFloat(), rx_match.captured(4).toFloat());
+        // An empty box gives no page, so the value is an error.
+        if (rect.width() > 0 && rect.height() > 0)
+            return rect;
     }
 
-    std::cout << "invalid --content-box=" << m_options["content-box"].toLocal8Bit().constData() << "\n";
+    std::cout << "Error: invalid --content-box=" << m_options["content-box"].toLocal8Bit().constData()
+              << "; use <left>x<top>:<width>x<height> in pixels, as in --content-box=100x100:1500x2500" << "\n";
     exit(1);
+}
+
+page_layout::MatchSizeMode
+CommandLine::fetchMatchLayout()
+{
+    if (!hasMatchLayout())
+        return page_layout::MatchSizeMode(page_layout::MatchSizeMode::M_GROW_MARGINS);
+
+    QString const value = m_options["match-layout"].toLower();
+    if (value == "true")
+        return page_layout::MatchSizeMode(page_layout::MatchSizeMode::M_GROW_MARGINS);
+    if (value == "false")
+        return page_layout::MatchSizeMode(page_layout::MatchSizeMode::M_DISABLED);
+    if (value == "scale")
+        return page_layout::MatchSizeMode(page_layout::MatchSizeMode::M_SCALE);
+    if (value == "affine")
+        return page_layout::MatchSizeMode(page_layout::MatchSizeMode::M_AFFINE);
+
+    if (isGui())
+        return page_layout::MatchSizeMode(page_layout::MatchSizeMode::M_GROW_MARGINS);
+    std::cout << "Error: invalid --match-layout=" << m_options["match-layout"].toLocal8Bit().constData()
+              << "; use true, false, scale or affine" << "\n";
+    exit(1);
+}
+
+double
+CommandLine::fetchMatchLayoutTolerance()
+{
+    if (!hasMatchLayoutTolerance())
+        return 0.2;
+
+    // A plain decimal number only, because the build uses -ffast-math and then std::isfinite() does not find nan or inf.
+    QRegularExpression const rx("^(\\d+\\.?\\d*|\\.\\d+)$");
+    bool ok = rx.match(m_options["match-layout-tolerance"]).hasMatch();
+    double const tolerance = ok ? m_options["match-layout-tolerance"].toDouble(&ok) : 0.0;
+    if (!ok || tolerance < 0.0)
+    {
+        if (isGui())
+            return 0.2;
+        std::cout << "Error: invalid --match-layout-tolerance=" << m_options["match-layout-tolerance"].toLocal8Bit().constData()
+                  << "; use a number of 0.0 or more, as in --match-layout-tolerance=0.2" << "\n";
+        exit(1);
+    }
+
+    return tolerance;
 }
 
 

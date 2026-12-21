@@ -30,6 +30,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <cmath>
 
 
 #include <QCoreApplication>
@@ -1316,17 +1317,29 @@ ConsoleBatch::setupSelectContent(std::set<PageId> allPages)
         PageId page = *i;
 
         // SELECT CONTENT FILTER
-        if (cli.hasContentRect())
+        if (cli.hasContentRect() || !cli.isContentDetectionEnabled())
         {
-#if 0
-            QRectF rect(cli.getContentRect());
-            QSizeF size_mm(rect.width(), rect.height());
-            select_content::Dependencies deps;
-            select_content::Params params(rect, size_mm, deps, MODE_MANUAL);
-            select_content->getSettings()->setPageParams(page, params);
-#endif
+            // The task sets the box only for a page without params, because the box needs the image transform of the page.
+            select_content->getSettings()->clearPageParams(page);
         }
     }
+}
+
+// A fold-out or a cover keeps its own size, because its image ratio differs from most pages.
+static bool
+hasUsualAspectRatio(PageId const& page, QMap<PageId, double> const& ratios, double const tolerance)
+{
+    // The image size is unknown before the first load of the page, so such a page keeps its mode.
+    if (!ratios.contains(page))
+        return true;
+    double const ratio = ratios.value(page);
+    int bad_diffs = 0;
+    for (double const other : ratios)
+    {
+        if (std::fabs(ratio - other) > tolerance)
+            ++bad_diffs;
+    }
+    return bad_diffs <= ratios.size() / 2;
 }
 
 void
@@ -1334,12 +1347,27 @@ ConsoleBatch::setupPageLayout(std::set<PageId> allPages)
 {
     IntrusivePtr<page_layout::Filter> page_layout = m_ptrStages->pageLayoutFilter();
     CommandLine const& cli = CommandLine::get();
+    QMap<PageId, double> aspect_ratios;
+    if (cli.hasMatchLayoutTolerance())
+    {
+        PageSequence const pages(m_ptrPages->toPageSequence(PAGE_VIEW));
+        for (size_t i = 0; i < pages.numPages(); ++i)
+        {
+            QSize const size(pages.pageAt(i).metadata().size());
+            if (size.width() > 0 && size.height() > 0)
+                aspect_ratios[pages.pageAt(i).id()] = double(size.width()) / double(size.height());
+        }
+    }
 
     for (std::set<PageId>::iterator i=allPages.begin(); i!=allPages.end(); i++)
     {
         PageId page = *i;
 
         // PAGE LAYOUT FILTER
+        if (cli.hasMatchLayout())
+            page_layout->getSettings()->setMatchSizeMode(page, cli.getMatchLayout());
+        if (cli.hasMatchLayoutTolerance() && !hasUsualAspectRatio(page, aspect_ratios, cli.getMatchLayoutTolerance()))
+            page_layout->getSettings()->setMatchSizeMode(page, page_layout::MatchSizeMode(page_layout::MatchSizeMode::M_DISABLED));
         if (cli.hasMargins())
             page_layout->getSettings()->setHardMargins(page, cli.applyMargins(page_layout->getSettings()->getHardMargins(page)));
         if (cli.hasAlignment())

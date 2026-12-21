@@ -31,6 +31,7 @@
 #include "stages/output/DespeckleLevel.h"
 #include "stages/deskew/DewarpingMode.h"
 #include "stages/page_layout/Alignment.h"
+#include "stages/page_layout/MatchSizeMode.h"
 #include "ImageFileInfo.h"
 #include "RelativeMargins.h"
 #include "Despeckle.h"
@@ -181,6 +182,22 @@ public:
     {
         return contains("content-box");
     }
+    bool isContentDetectionEnabled() const
+    {
+        return !contains("disable-content-detection");
+    }
+    bool hasContentText() const
+    {
+        return !contains("disable-content-text-mask");
+    }
+    bool hasMatchLayout() const
+    {
+        return contains("match-layout");
+    }
+    bool hasMatchLayoutTolerance() const
+    {
+        return contains("match-layout-tolerance");
+    }
     bool hasColorMode() const
     {
         return contains("color-mode");
@@ -232,6 +249,14 @@ public:
     QRectF getContentRect() const
     {
         return m_contentRect;
+    }
+    page_layout::MatchSizeMode getMatchLayout() const
+    {
+        return m_matchLayout;
+    }
+    double getMatchLayoutTolerance() const
+    {
+        return m_matchLayoutTolerance;
     }
     Orientation getOrientation() const
     {
@@ -305,6 +330,8 @@ private:
     output::ColorParams::ColorMode m_colorMode;
     Despeckle::Level m_contentDetection;
     QRectF m_contentRect;
+    page_layout::MatchSizeMode m_matchLayout;
+    double m_matchLayoutTolerance;
     Orientation m_orientation;
     int m_threshold;
     double m_deskewAngle;
@@ -323,6 +350,8 @@ private:
     Qt::LayoutDirection fetchLayoutDirection();
     Despeckle::Level fetchContentDetection();
     QRectF fetchContentRect();
+    page_layout::MatchSizeMode fetchMatchLayout();
+    double fetchMatchLayoutTolerance();
     Orientation fetchOrientation();
     QString fetchOutputProjectFile();
     int fetchThreshold();

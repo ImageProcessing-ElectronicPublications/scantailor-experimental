@@ -33,11 +33,13 @@
 #include "imageproc/AffineImageTransform.h"
 #include "imageproc/AffineTransformedImage.h"
 #include "stages/page_layout/Task.h"
+#include "CommandLine.h"
 #include <QObject>
 #include <QTransform>
 #include <QDebug>
 #include <boost/optional.hpp>
 #include <assert.h>
+#include <stdexcept>
 
 using namespace imageproc;
 
@@ -132,6 +134,32 @@ Task::process(
     }
 
     boost::optional<AffineTransformedImage> dewarped;
+
+    CommandLine const& cli = CommandLine::get();
+    if (!params.get() && !cli.isGui() && (cli.hasContentRect() || !cli.isContentDetectionEnabled()))
+    {
+        // The CLI gives the box in pixels from the top left corner of the page.
+        QRectF const page_rect(orig_image_transform->transformedCropArea().boundingRect());
+        QRectF content_rect(page_rect);
+        if (cli.hasContentRect())
+        {
+            content_rect = cli.getContentRect().translated(page_rect.topLeft()).intersected(page_rect);
+        }
+        if (content_rect.isEmpty())
+        {
+            throw std::runtime_error("Error: --content-box is outside the page " + m_pageId.imageId().filePath().toStdString());
+        }
+
+        // Manual mode keeps the box when the GUI opens the project.
+        params.reset(
+            new Params(
+                ContentBox(*orig_image_transform, content_rect),
+                content_rect.size(), deps, MODE_MANUAL
+            )
+        );
+
+        m_ptrSettings->setPageParams(m_pageId, *params);
+    }
 
     if (!params.get())
     {
