@@ -21,6 +21,7 @@
 
 #include "imageproc_config.h"
 #include "BWColor.h"
+#include "Grid.h"
 #include <vector>
 
 class QSize;
@@ -399,6 +400,11 @@ IMAGEPROC_EXPORT BinaryImage hitMissReplace(
 IMAGEPROC_EXPORT void hitMissReplaceInPlace(
     BinaryImage& img, BWColor src_surroundings,
     char const* pattern, int pattern_width, int pattern_height);
+
+// One call for a pattern set lets the patterns share the row scans of the image.
+IMAGEPROC_EXPORT void hitMissReplaceInPlace(
+    BinaryImage& img, BWColor src_surroundings,
+    std::vector<Grid<char> > const& patterns);
 
 } // namespace imageproc
 

@@ -202,9 +202,7 @@ NonAcceleratedOperations::hitMissReplaceInPlace(
                 "patterns with extended stride are not supported"
             );
         }
-
-        imageproc::hitMissReplaceInPlace(
-            img, img_surroundings, pattern.data(), pattern.width(), pattern.height()
-        );
     }
+
+    imageproc::hitMissReplaceInPlace(img, img_surroundings, patterns);
 }
