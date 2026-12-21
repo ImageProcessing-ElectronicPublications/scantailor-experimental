@@ -24,6 +24,10 @@
 #include <QImage>
 #include <QSize>
 #include <QPoint>
+#include <string>
+#include <algorithm>
+#include <stdlib.h>
+#include <stdint.h>
 #include <boost/test/unit_test.hpp>
 
 namespace imageproc
@@ -1401,6 +1405,138 @@ BOOST_AUTO_TEST_CASE(test_hmr_1)
 
     BOOST_CHECK(hitMissReplace(img, WHITE, pattern, 3, 3) == control);
     BOOST_CHECK(hitMissReplace(img, BLACK, pattern, 3, 3) == control);
+}
+
+static bool getBit(BinaryImage const& img, int x, int y)
+{
+    uint32_t const word = img.data()[y * img.wordsPerLine() + (x >> 5)];
+    return (word >> (31 - (x & 31))) & 1;
+}
+
+static void setBit(BinaryImage& img, int x, int y, bool black)
+{
+    uint32_t& word = img.data()[y * img.wordsPerLine() + (x >> 5)];
+    uint32_t const mask = uint32_t(1) << (31 - (x & 31));
+    word = black ? (word | mask) : (word & ~mask);
+}
+
+// The plain per-pixel version of hitMissReplace() with white surroundings, to compare with.
+static BinaryImage hitMissReplaceReference(
+    BinaryImage const& img, std::string const& pattern, int pw, int ph)
+{
+    size_t const origin_idx = pattern.find_first_of("-+");
+    int const ox = origin_idx % pw;
+    int const oy = origin_idx / pw;
+    int const w = img.width();
+    int const h = img.height();
+    BinaryImage to_black(w, h, WHITE);
+    BinaryImage to_white(w, h, WHITE);
+    for (int y = 0; y < h; ++y)
+    {
+        for (int x = 0; x < w; ++x)
+        {
+            bool match = true;
+            for (int i = 0; i < pw * ph && match; ++i)
+            {
+                int const px = x + i % pw - ox;
+                int const py = y + i / pw - oy;
+                bool const inside = px >= 0 && py >= 0 && px < w && py < h;
+                bool const black = inside && getBit(img, px, py);
+                char const c = pattern[i];
+                match = (c == '?') || (black == (c == 'X' || c == '-'));
+            }
+            for (int i = 0; i < pw * ph && match; ++i)
+            {
+                int const px = x + i % pw - ox;
+                int const py = y + i / pw - oy;
+                if (px >= 0 && py >= 0 && px < w && py < h && pattern[i] != '?')
+                {
+                    if (pattern[i] == '+')
+                    {
+                        setBit(to_black, px, py, true);
+                    }
+                    else if (pattern[i] == '-')
+                    {
+                        setBit(to_white, px, py, true);
+                    }
+                }
+            }
+        }
+    }
+    BinaryImage dst(img);
+    for (int y = 0; y < h; ++y)
+    {
+        for (int x = 0; x < w; ++x)
+        {
+            if (getBit(to_black, x, y))
+            {
+                setBit(dst, x, y, true);
+            }
+            if (getBit(to_white, x, y))
+            {
+                setBit(dst, x, y, false);
+            }
+        }
+    }
+    return dst;
+}
+
+BOOST_AUTO_TEST_CASE(test_hmr_random_vs_reference)
+{
+    static char const* const patterns[] =
+    {
+        "XXX - ", "X ?X  X- X- X  X ?", "XX?XX X+ X+ XX XX?", "   X+XXXX"
+    };
+    static int const widths[] = { 3, 3, 3, 3 };
+    static int const heights[] = { 2, 6, 6, 3 };
+
+    srand(12345);
+    for (int iter = 0; iter < 20; ++iter)
+    {
+        int const w = 40 + rand() % 120;
+        int const h = 30 + rand() % 100;
+        BinaryImage img(w, h, WHITE);
+        // Black pixels only in a few blocks, so that the image has white bands between them.
+        for (int b = 0; b < 12; ++b)
+        {
+            int const bx = rand() % w;
+            int const by = rand() % h;
+            int const bw = 1 + rand() % 20;
+            int const bh = 1 + rand() % 8;
+            for (int y = by; y < std::min(h, by + bh); ++y)
+            {
+                for (int x = bx; x < std::min(w, bx + bw); ++x)
+                {
+                    setBit(img, x, y, rand() % 3 != 0);
+                }
+            }
+        }
+
+        for (int p = 0; p < 4; ++p)
+        {
+            std::string pattern(patterns[p]);
+            int pw = widths[p];
+            int ph = heights[p];
+            for (int rot = 0; rot < 4; ++rot)
+            {
+                BOOST_CHECK(
+                    hitMissReplace(img, WHITE, pattern.c_str(), pw, ph)
+                    == hitMissReplaceReference(img, pattern, pw, ph)
+                );
+                // Rotate the pattern by 90 degrees clockwise.
+                std::string rotated(pattern.size(), '?');
+                for (int y = 0; y < ph; ++y)
+                {
+                    for (int x = 0; x < pw; ++x)
+                    {
+                        rotated[x * ph + (ph - 1 - y)] = pattern[y * pw + x];
+                    }
+                }
+                pattern = rotated;
+                std::swap(pw, ph);
+            }
+        }
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END();
