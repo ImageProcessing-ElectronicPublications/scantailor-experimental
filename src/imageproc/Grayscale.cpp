@@ -160,6 +160,69 @@ static QImage anyToGrayscale(QImage const& src)
     return dst;
 }
 
+static QImage gray8ToGrayscale(QImage const& src)
+{
+    int const width = src.width();
+    int const height = src.height();
+
+    QImage dst(width, height, QImage::Format_Indexed8);
+    dst.setColorTable(createGrayscalePalette());
+    if (width > 0 && height > 0 && dst.isNull())
+    {
+        throw std::bad_alloc();
+    }
+
+    uint8_t const* src_line = src.bits();
+    uint8_t* dst_line = dst.bits();
+    int const src_bpl = src.bytesPerLine();
+    int const dst_bpl = dst.bytesPerLine();
+
+    // The palette is the identity, so a copy of the bytes gives the same values as qGray(src.pixel()).
+    for (int y = 0; y < height; ++y)
+    {
+        memcpy(dst_line, src_line, width);
+        src_line += src_bpl;
+        dst_line += dst_bpl;
+    }
+
+    dst.setDotsPerMeterX(src.dotsPerMeterX());
+    dst.setDotsPerMeterY(src.dotsPerMeterY());
+
+    return dst;
+}
+
+static QImage rgb32ToGrayscale(QImage const& src)
+{
+    int const width = src.width();
+    int const height = src.height();
+
+    QImage dst(width, height, QImage::Format_Indexed8);
+    dst.setColorTable(createGrayscalePalette());
+    if (width > 0 && height > 0 && dst.isNull())
+    {
+        throw std::bad_alloc();
+    }
+
+    uint8_t* dst_line = dst.bits();
+    int const dst_bpl = dst.bytesPerLine();
+
+    // For these formats, src.pixel() only adds alpha, and qGray() ignores alpha.
+    for (int y = 0; y < height; ++y)
+    {
+        QRgb const* src_line = (QRgb const*)src.constScanLine(y);
+        for (int x = 0; x < width; ++x)
+        {
+            dst_line[x] = static_cast<uint8_t>(qGray(src_line[x]));
+        }
+        dst_line += dst_bpl;
+    }
+
+    dst.setDotsPerMeterX(src.dotsPerMeterX());
+    dst.setDotsPerMeterY(src.dotsPerMeterY());
+
+    return dst;
+}
+
 QVector<QRgb> createGrayscalePalette()
 {
     QVector<QRgb> palette(256);
@@ -179,6 +242,11 @@ QImage toGrayscale(QImage const& src)
 
     switch (src.format())
     {
+    case QImage::Format_Grayscale8:
+        return gray8ToGrayscale(src);
+    case QImage::Format_RGB32:
+    case QImage::Format_ARGB32:
+        return rgb32ToGrayscale(src);
     case QImage::Format_Mono:
         return monoMsbToGrayscale(src);
     case QImage::Format_MonoLSB:
