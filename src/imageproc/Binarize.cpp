@@ -18,6 +18,9 @@
 
 #include <vector>
 #include <algorithm>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 #include <stdexcept>
 #include <math.h>
 #include <stdint.h>
@@ -1115,6 +1118,88 @@ BinaryImage binarizeEngraving(
 /*
  * Scale3x for BW.
  */
+static inline void binarizeScale3xPixel(
+    uint32_t const* src_line_0, uint32_t const* src_line, uint32_t const* src_line_2,
+    uint32_t* bw_line, uint32_t* bw_line_1, uint32_t* bw_line_2,
+    unsigned int const w, unsigned int const x)
+{
+    unsigned int const x0 = (x > 0) ? (x - 1) : 0;
+    unsigned int const x2 = ((x + 1) < w) ? (x + 1) : (w - 1);
+    unsigned int const x3 = x + x + x;
+    unsigned int A, B, C, D, E, F, G, H, I;
+    unsigned int r00, r01, r02, r10, r11, r12, r20, r21, r22;
+
+
+    A = binaryGetBW(src_line_0, x0);
+    B = binaryGetBW(src_line_0, x);
+    C = binaryGetBW(src_line_0, x2);
+    D = binaryGetBW(src_line, x0);
+    E = binaryGetBW(src_line, x);
+    F = binaryGetBW(src_line, x2);
+    G = binaryGetBW(src_line_2, x0);
+    H = binaryGetBW(src_line_2, x);
+    I = binaryGetBW(src_line_2, x2);
+
+    if ((B != H) && (D != F))
+    {
+        r00 = (D == B) ? D : E;
+        r01 = (((D == B) && (E != C)) || ((F == B) && (E != A))) ? B : E;
+        r02 = (F == B) ? F : E;
+        r10 = (((D == B) && (E != G)) || ((D == H) && (E != A))) ? D : E;
+        r11 = E;
+        r12 = (((F == B) && (E != I)) || ((F == H) && (E != C))) ? F : E;
+        r20 = (D == H) ? D : E;
+        r21 = (((D == H) && (E != I)) || ((F == H) && (E != G))) ? H : E;
+        r22 = (F == H) ? F : E;
+    }
+    else
+    {
+        r00 = r01 = r02 = r10 = r11 = r12 = r20 = r21 = r22 = E;
+    }
+
+    binarySetBW(bw_line, x3, r00);
+    binarySetBW(bw_line, (x3 + 1), r01);
+    binarySetBW(bw_line, (x3 + 2), r02);
+    binarySetBW(bw_line_1, x3, r10);
+    binarySetBW(bw_line_1, (x3 + 1), r11);
+    binarySetBW(bw_line_1, (x3 + 2), r12);
+    binarySetBW(bw_line_2, x3, r20);
+    binarySetBW(bw_line_2, (x3 + 1), r21);
+    binarySetBW(bw_line_2, (x3 + 2), r22);
+}
+
+// Each byte maps to 24 bits where every source bit repeats three times.
+static uint32_t const* binarizeTripleBitsTable()
+{
+    static uint32_t const* const table = []()
+    {
+        static uint32_t t[256];
+        for (unsigned int b = 0; b < 256; b++)
+        {
+            uint32_t v = 0;
+            for (int i = 7; i >= 0; i--)
+            {
+                v = (v << 3) | (((b >> i) & 1) ? 7u : 0u);
+            }
+            t[b] = v;
+        }
+        return t;
+    }();
+    return table;
+}
+
+// MSVC has no __builtin_clz, so each compiler gets its own bit scan.
+static inline unsigned int binaryLeadingZeros(uint32_t const v)
+{
+#ifdef _MSC_VER
+    unsigned long index;
+    _BitScanReverse(&index, v);
+    return 31u - (unsigned int) index;
+#else
+    return (unsigned int) __builtin_clz(v);
+#endif
+}
+
 BinaryImage binarizeScale3x(BinaryImage const& src)
 {
     if (src.isNull())
@@ -1139,6 +1224,14 @@ BinaryImage binarizeScale3x(BinaryImage const& src)
     unsigned int const bw_stride = bw_img.wordsPerLine();
     unsigned int const bw_stride3 = bw_stride + bw_stride + bw_stride;
 
+    uint32_t const* const triple = binarizeTripleBitsTable();
+    uint32_t const msb = uint32_t(1) << 31;
+    unsigned int const words = (w + 31) >> 5;
+    unsigned int const last_word = words - 1;
+    unsigned int const tail_bits = w - (last_word << 5);
+    uint32_t const last_mask = (tail_bits == 32) ? ~uint32_t(0) : ~(~uint32_t(0) >> tail_bits);
+    uint32_t const last_pixel = msb >> ((w - 1) & 31);
+
     uint32_t const* src_line_0 = src_line;
     uint32_t const* src_line_2 = src_line;
     uint32_t* bw_line_1 = bw_line + bw_stride;
@@ -1146,51 +1239,48 @@ BinaryImage binarizeScale3x(BinaryImage const& src)
     for (unsigned int y = 0; y < h; y++)
     {
         src_line_2 = ((y + 1) < h) ? (src_line + src_stride) : src_line;
-        for (unsigned int x = 0; x < w; x++)
+        for (unsigned int k = 0; k < words; k++)
         {
-            unsigned int const x0 = (x > 0) ? (x - 1) : 0;
-            unsigned int const x2 = ((x + 1) < w) ? (x + 1) : (w - 1);
-            unsigned int const x3 = x + x + x;
-            unsigned int A, B, C, D, E, F, G, H, I;
-            unsigned int r00, r01, r02, r10, r11, r12, r20, r21, r22;
-
-
-            A = binaryGetBW(src_line_0, x0);
-            B = binaryGetBW(src_line_0, x);
-            C = binaryGetBW(src_line_0, x2);
-            D = binaryGetBW(src_line, x0);
-            E = binaryGetBW(src_line, x);
-            F = binaryGetBW(src_line, x2);
-            G = binaryGetBW(src_line_2, x0);
-            H = binaryGetBW(src_line_2, x);
-            I = binaryGetBW(src_line_2, x2);
-
-            if ((B != H) && (D != F))
+            uint32_t const cur = src_line[k];
+            // D and F hold the left and right neighbours, with the same clamp at the borders as the pixel code.
+            uint32_t d = (cur >> 1) | ((k > 0) ? (src_line[k - 1] << 31) : (cur & msb));
+            uint32_t f = (cur << 1) | ((k < last_word) ? (src_line[k + 1] >> 31) : 0);
+            uint32_t valid = ~uint32_t(0);
+            if (k == last_word)
             {
-                r00 = (D == B) ? D : E;
-                r01 = (((D == B) && (E != C)) || ((F == B) && (E != A))) ? B : E;
-                r02 = (F == B) ? F : E;
-                r10 = (((D == B) && (E != G)) || ((D == H) && (E != A))) ? D : E;
-                r11 = E;
-                r12 = (((F == B) && (E != I)) || ((F == H) && (E != C))) ? F : E;
-                r20 = (D == H) ? D : E;
-                r21 = (((D == H) && (E != I)) || ((F == H) && (E != G))) ? H : E;
-                r22 = (F == H) ? F : E;
+                f = (f & ~last_pixel) | (cur & last_pixel);
+                valid = last_mask;
             }
-            else
+            uint32_t const e = cur & valid;
+            uint32_t const corner = (src_line_0[k] ^ src_line_2[k]) & (d ^ f) & valid;
+
+            uint32_t const t0 = triple[e >> 24];
+            uint32_t const t1 = triple[(e >> 16) & 0xFF];
+            uint32_t const t2 = triple[(e >> 8) & 0xFF];
+            uint32_t const t3 = triple[e & 0xFF];
+            uint32_t const o[3] = {
+                (t0 << 8) | (t1 >> 16),
+                (t1 << 16) | (t2 >> 8),
+                (t2 << 24) | t3
+            };
+            unsigned int const k3 = k * 3;
+            unsigned int const n = (k3 + 3 <= bw_stride) ? 3 : (bw_stride - k3);
+            for (unsigned int i = 0; i < n; i++)
             {
-                r00 = r01 = r02 = r10 = r11 = r12 = r20 = r21 = r22 = E;
+                bw_line[k3 + i] = o[i];
+                bw_line_1[k3 + i] = o[i];
+                bw_line_2[k3 + i] = o[i];
             }
 
-            binarySetBW(bw_line, x3, r00);
-            binarySetBW(bw_line, (x3 + 1), r01);
-            binarySetBW(bw_line, (x3 + 2), r02);
-            binarySetBW(bw_line_1, x3, r10);
-            binarySetBW(bw_line_1, (x3 + 1), r11);
-            binarySetBW(bw_line_1, (x3 + 2), r12);
-            binarySetBW(bw_line_2, x3, r20);
-            binarySetBW(bw_line_2, (x3 + 1), r21);
-            binarySetBW(bw_line_2, (x3 + 2), r22);
+            // Only pixels with B != H and D != F get a 3x3 block that is not all E.
+            uint32_t rest = corner;
+            while (rest)
+            {
+                unsigned int const bit = binaryLeadingZeros(rest);
+                rest &= ~(msb >> bit);
+                binarizeScale3xPixel(
+                    src_line_0, src_line, src_line_2, bw_line, bw_line_1, bw_line_2, w, (k << 5) + bit);
+            }
         }
         src_line_0 = src_line;
         src_line += src_stride;
@@ -1200,6 +1290,30 @@ BinaryImage binarizeScale3x(BinaryImage const& src)
     }
 
     return bw_img;
+}
+
+static inline void binarizeScale3xReducePixel(
+    uint32_t const* src_line, uint32_t const* src_line_1, uint32_t const* src_line_2,
+    uint32_t* bw_line, unsigned int const w, unsigned int const x)
+{
+    unsigned int x3 = x + x + x;
+    unsigned int const x1 = ((x3 + 1) < w) ? (x3 + 1) : (w - 1);
+    unsigned int const x2 = ((x3 + 2) < w) ? (x3 + 2) : (w - 1);
+    unsigned int A, B, C, D, E, F, G, H, I;
+
+    A = binaryGetBW(src_line, x3);
+    B = binaryGetBW(src_line, x1);
+    C = binaryGetBW(src_line, x2);
+    D = binaryGetBW(src_line_1, x3);
+    E = binaryGetBW(src_line_1, x1);
+    F = binaryGetBW(src_line_1, x2);
+    G = binaryGetBW(src_line_2, x3);
+    H = binaryGetBW(src_line_2, x1);
+    I = binaryGetBW(src_line_2, x2);
+
+    unsigned int r = ((A + B + C + D + E + F + G + H + I) > 4);
+
+    binarySetBW(bw_line, x, r);
 }
 
 BinaryImage binarizeScale3xReduce(BinaryImage const& src)
@@ -1225,6 +1339,8 @@ BinaryImage binarizeScale3xReduce(BinaryImage const& src)
     unsigned int const src_stride3 = src_stride + src_stride + src_stride;
     uint32_t* bw_line = bw_img.data();
     unsigned int const bw_stride = bw_img.wordsPerLine();
+    // One output word reads 96 source pixels, and these words read only pixels inside the width.
+    unsigned int const full_words = w / 96;
 
     uint32_t const* src_line_1 = src_line;
     uint32_t const* src_line_2 = src_line;
@@ -1233,26 +1349,33 @@ BinaryImage binarizeScale3xReduce(BinaryImage const& src)
         unsigned int yy = y + y + y;
         src_line_1 = ((yy + 1) < h) ? (src_line + src_stride) : src_line;
         src_line_2 = ((yy + 2) < h) ? (src_line_1 + src_stride) : src_line;
-        for (unsigned int x = 0; x < w3; x++)
+        for (unsigned int j = 0; j < bw_stride; j++)
         {
-            unsigned int x3 = x + x + x;
-            unsigned int const x1 = ((x3 + 1) < w) ? (x3 + 1) : (w - 1);
-            unsigned int const x2 = ((x3 + 2) < w) ? (x3 + 2) : (w - 1);
-            unsigned int A, B, C, D, E, F, G, H, I;
-
-            A = binaryGetBW(src_line, x3);
-            B = binaryGetBW(src_line, x1);
-            C = binaryGetBW(src_line, x2);
-            D = binaryGetBW(src_line_1, x3);
-            E = binaryGetBW(src_line_1, x1);
-            F = binaryGetBW(src_line_1, x2);
-            G = binaryGetBW(src_line_2, x3);
-            H = binaryGetBW(src_line_2, x1);
-            I = binaryGetBW(src_line_2, x2);
-
-            unsigned int r = ((A + B + C + D + E + F + G + H + I) > 4);
-
-            binarySetBW(bw_line, x, r);
+            if (j < full_words)
+            {
+                unsigned int const k = j * 3;
+                uint32_t const all_or = src_line[k] | src_line[k + 1] | src_line[k + 2]
+                    | src_line_1[k] | src_line_1[k + 1] | src_line_1[k + 2]
+                    | src_line_2[k] | src_line_2[k + 1] | src_line_2[k + 2];
+                if (all_or == 0)
+                {
+                    bw_line[j] = 0;
+                    continue;
+                }
+                uint32_t const all_and = src_line[k] & src_line[k + 1] & src_line[k + 2]
+                    & src_line_1[k] & src_line_1[k + 1] & src_line_1[k + 2]
+                    & src_line_2[k] & src_line_2[k + 1] & src_line_2[k + 2];
+                if (all_and == ~uint32_t(0))
+                {
+                    bw_line[j] = ~uint32_t(0);
+                    continue;
+                }
+            }
+            unsigned int const x_end = std::min(w3, (j + 1) << 5);
+            for (unsigned int x = j << 5; x < x_end; x++)
+            {
+                binarizeScale3xReducePixel(src_line, src_line_1, src_line_2, bw_line, w, x);
+            }
         }
         src_line += src_stride3;
         bw_line += bw_stride;
