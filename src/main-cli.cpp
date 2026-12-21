@@ -28,6 +28,9 @@
 #include <iostream>
 #include <QFileInfo>
 #include <QJsonObject>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 #include "config.h"
 #include "foundation/MultipleTargetsSupport.h"
@@ -47,6 +50,12 @@ printRunError(QString const& message)
 
 int main(int argc, char **argv)
 {
+#ifdef __GLIBC__
+    // Big image buffers stay in one heap arena, thus each page uses the memory again and the page faults stop.
+    mallopt(M_ARENA_MAX, 1);
+    mallopt(M_MMAP_THRESHOLD, 1 << 30);
+    mallopt(M_TRIM_THRESHOLD, 1 << 30);
+#endif
     QCoreApplication app(argc, argv);
 
     // The CLI reads the GUI settings, such as OpenCL, and on Windows QSettings reads nothing without an organization name.
