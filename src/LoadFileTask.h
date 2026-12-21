@@ -51,6 +51,12 @@ public:
     virtual ~LoadFileTask();
 
     virtual FilterResultPtr operator()();
+
+    // The CLI reads this flag, because the error result is a private class.
+    bool loadFailed() const
+    {
+        return m_loadFailed;
+    }
 private:
     class ErrorResult;
 
@@ -62,6 +68,7 @@ private:
     ImageMetadata m_imageMetadata;
     IntrusivePtr<ProjectPages> const m_ptrPages;
     IntrusivePtr<fix_orientation::Task> const m_ptrNextTask;
+    bool m_loadFailed;
 };
 
 #endif

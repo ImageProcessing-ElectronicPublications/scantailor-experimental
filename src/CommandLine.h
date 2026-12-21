@@ -31,6 +31,7 @@
 #include "stages/output/DespeckleLevel.h"
 #include "stages/deskew/DewarpingMode.h"
 #include "stages/page_layout/Alignment.h"
+#include "stages/page_layout/MatchSizeMode.h"
 #include "ImageFileInfo.h"
 #include "RelativeMargins.h"
 #include "Despeckle.h"
@@ -52,7 +53,7 @@ public:
     }
     static void set(CommandLine const& cl);
 
-    CommandLine(QStringList const& argv, bool g=true) : m_gui(g), m_global(false)
+    CommandLine(QStringList const& argv, bool g=true) : m_gui(g), m_global(false), m_error(false)
     {
         CommandLine::parseCli(argv);
         m_deskewAngle = fetchDeskewAngle();
@@ -66,6 +67,14 @@ public:
     bool isVerbose() const
     {
         return contains("verbose");
+    }
+    bool isJsonProgress() const
+    {
+        return contains("json-progress");
+    }
+    bool isError() const
+    {
+        return m_error;
     }
 
     std::vector<ImageFileInfo> const& images() const
@@ -106,7 +115,40 @@ public:
     }
     bool hasOutputProject() const
     {
-        return contains("output-project");
+        return !m_outputProjectFile.isEmpty();
+    }
+    bool isProjectSaveRequested() const
+    {
+        return contains("save-project");
+    }
+    // The option without a value, or with an empty value, is an error that main() reports.
+    bool renderPreviewGiven() const
+    {
+        return contains("render-preview");
+    }
+    bool hasRenderPreview() const
+    {
+        return contains("render-preview") && !m_options["render-preview"].isEmpty();
+    }
+    QString getRenderPreviewDirectory() const
+    {
+        return m_options.value("render-preview");
+    }
+    bool hasRenderPreviewSize() const
+    {
+        return contains("render-preview-size");
+    }
+    int getRenderPreviewSize() const
+    {
+        return hasRenderPreviewSize() ? m_options.value("render-preview-size").toInt() : 1200;
+    }
+    bool hasPages() const
+    {
+        return contains("pages");
+    }
+    QString pages() const
+    {
+        return m_options.value("pages");
     }
     bool hasLayout() const
     {
@@ -139,6 +181,22 @@ public:
     bool hasContentRect() const
     {
         return contains("content-box");
+    }
+    bool isContentDetectionEnabled() const
+    {
+        return !contains("disable-content-detection");
+    }
+    bool hasContentText() const
+    {
+        return !contains("disable-content-text-mask");
+    }
+    bool hasMatchLayout() const
+    {
+        return contains("match-layout");
+    }
+    bool hasMatchLayoutTolerance() const
+    {
+        return contains("match-layout-tolerance");
     }
     bool hasColorMode() const
     {
@@ -200,6 +258,14 @@ public:
     {
         return m_contentRect;
     }
+    page_layout::MatchSizeMode getMatchLayout() const
+    {
+        return m_matchLayout;
+    }
+    double getMatchLayoutTolerance() const
+    {
+        return m_matchLayoutTolerance;
+    }
     Orientation getOrientation() const
     {
         return m_orientation;
@@ -247,12 +313,13 @@ public:
     void printHelp();
 
 private:
-    CommandLine() : m_gui(true), m_global(false) {}
+    CommandLine() : m_gui(true), m_global(false), m_error(false) {}
 
     static CommandLine m_globalInstance;
 
     bool m_gui;
     bool m_global;
+    bool m_error;
 
     bool isGlobal()
     {
@@ -280,6 +347,8 @@ private:
     output::ColorParams::ColorMode m_colorMode;
     Despeckle::Level m_contentDetection;
     QRectF m_contentRect;
+    page_layout::MatchSizeMode m_matchLayout;
+    double m_matchLayoutTolerance;
     Orientation m_orientation;
     int m_threshold;
     double m_deskewAngle;
@@ -300,6 +369,8 @@ private:
     Qt::LayoutDirection fetchLayoutDirection();
     Despeckle::Level fetchContentDetection();
     QRectF fetchContentRect();
+    page_layout::MatchSizeMode fetchMatchLayout();
+    double fetchMatchLayoutTolerance();
     Orientation fetchOrientation();
     QString fetchOutputProjectFile();
     int fetchThreshold();

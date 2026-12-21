@@ -24,12 +24,25 @@
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QImageReader>
 #endif
+#include <algorithm>
 #include <iostream>
+#include <QFileInfo>
+#include <QJsonObject>
 
 #include "config.h"
 #include "foundation/MultipleTargetsSupport.h"
 #include "CommandLine.h"
 #include "ConsoleBatch.h"
+
+static void
+printRunError(QString const& message)
+{
+    QJsonObject ev;
+    ev["event"] = QStringLiteral("run_end");
+    ev["status"] = QStringLiteral("error");
+    ev["error"] = message;
+    ConsoleBatch::printJsonLine(ev);
+}
 
 
 int main(int argc, char **argv)
@@ -58,17 +71,90 @@ int main(int argc, char **argv)
         app.addLibraryPath(QDir::isAbsolutePath(path) ? path : app.applicationDirPath() + QChar('/') + path);
     }
 
+    // The parser can write text, thus send that text to stderr before parsing when stdout must carry only JSON lines.
+    QStringList const args(app.arguments());
+    bool const json = std::any_of(args.begin(), args.end(), [](QString const& arg)
+    {
+        return arg == QLatin1String("--json-progress") || arg.startsWith(QLatin1String("--json-progress="));
+    });
+    if (json)
+    {
+        std::cout.rdbuf(std::cerr.rdbuf());
+    }
+
     // parse command line arguments
     CommandLine cli(app.arguments(), false);
     CommandLine::set(cli);
 
-    if (cli.hasHelp() || cli.outputDirectory().isEmpty() || (cli.images().size()==0 && cli.projectFile().isEmpty()))
+    if (cli.isError())
     {
         cli.printHelp();
+        if (json)
+        {
+            printRunError(QStringLiteral("invalid command line"));
+        }
+        return 1;
+    }
+
+    // A project has its own output directory, so only a run on images needs one on the command line.
+    bool const no_output = cli.outputDirectory().isEmpty() && cli.projectFile().isEmpty();
+    if (cli.hasHelp() || no_output || (cli.images().size()==0 && cli.projectFile().isEmpty()))
+    {
+        cli.printHelp();
+        // A script that reads the JSON lines must see a failed run in the exit code too.
+        if (json && !cli.hasHelp())
+        {
+            printRunError(QStringLiteral("no input images or no output directory"));
+            return 1;
+        }
         return 0;
     }
 
+    // The parser gives "true" for an option without a value, and that is not a directory.
+    if (cli.renderPreviewGiven()
+            && (!cli.hasRenderPreview() || cli.getRenderPreviewDirectory() == "true"))
+    {
+        std::cerr << "Error: Use --render-preview=<directory>." << std::endl;
+        if (json)
+        {
+            printRunError(QStringLiteral("invalid --render-preview value"));
+        }
+        return 1;
+    }
+    if (cli.hasRenderPreviewSize() && cli.getRenderPreviewSize() <= 0)
+    {
+        std::cerr << "Error: Use --render-preview-size=<pixels> with a positive number." << std::endl;
+        if (json)
+        {
+            printRunError(QStringLiteral("invalid --render-preview-size value"));
+        }
+        return 1;
+    }
+
+    // The check comes before the processing, so that a missing file name does not lose the result of a long run.
+    if (cli.isProjectSaveRequested() && !cli.hasOutputProject())
+    {
+        std::cerr << "Error: No project file to save to: give a name, or use a project as the input." << std::endl;
+        if (json)
+        {
+            printRunError(QStringLiteral("no project file to save to"));
+        }
+        return 1;
+    }
+
+    // The parser only reads the options, so the CLI makes the directory of --output-dir here.
+    if (!cli.outputDirectory().isEmpty() && !QDir().mkpath(cli.outputDirectory()))
+    {
+        std::cerr << "Error: Cannot make the output directory: " << cli.outputDirectory().toLocal8Bit().constData() << std::endl;
+        if (json)
+        {
+            printRunError(QStringLiteral("cannot make the output directory"));
+        }
+        return 1;
+    }
+
     std::unique_ptr<ConsoleBatch> cbatch;
+    QString load_error;
 
     try
     {
@@ -82,13 +168,71 @@ int main(int argc, char **argv)
         }
         cbatch->process();
     }
+    catch (PageLoadError const& e)
+    {
+        // The good pages have their results, so the previews and the project save still run.
+        std::cerr << e.what() << std::endl;
+        load_error = QString::fromLocal8Bit(e.what());
+    }
     catch(std::exception const& e)
     {
         std::cerr << e.what() << std::endl;
+        if (json)
+        {
+            printRunError(QString::fromLocal8Bit(e.what()));
+        }
         // A return, not exit(), so that the destructor of ConsoleBatch releases the OpenCL resources.
         return 1;
     }
 
-    if (cli.hasOutputProject())
-        cbatch->saveProject(cli.outputProjectFile());
+    // Previews come before the save, so that the saved project holds what they read, but a preview error does not stop the save.
+    bool preview_failed = false;
+    if (cli.hasRenderPreview())
+    {
+        try
+        {
+            preview_failed = cbatch->renderPreviews(cli.getRenderPreviewDirectory(), cli.getRenderPreviewSize()) > 0;
+        }
+        catch (std::exception const& e)
+        {
+            std::cerr << e.what() << std::endl;
+            preview_failed = true;
+        }
+    }
+
+    if (cli.hasOutputProject() && !cbatch->saveProject(cli.outputProjectFile()))
+    {
+        if (json)
+        {
+            printRunError(QStringLiteral("cannot write the project file"));
+        }
+        return 1;
+    }
+
+    if (json)
+    {
+        if (!load_error.isEmpty())
+        {
+            printRunError(load_error);
+        }
+        else if (preview_failed)
+        {
+            printRunError(QStringLiteral("cannot write all previews"));
+        }
+        else
+        {
+            QJsonObject ev;
+            ev["event"] = QStringLiteral("run_end");
+            ev["status"] = QStringLiteral("ok");
+            ev["pages"] = cbatch->pageCount();
+            ev["page_errors"] = cbatch->pageErrorCount();
+            if (cli.hasOutputProject())
+            {
+                ev["project"] = QFileInfo(cli.outputProjectFile()).absoluteFilePath();
+            }
+            ConsoleBatch::printJsonLine(ev);
+        }
+    }
+
+    return (preview_failed || !load_error.isEmpty()) ? 1 : 0;
 }

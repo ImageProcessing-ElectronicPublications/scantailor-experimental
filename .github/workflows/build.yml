@@ -258,6 +258,7 @@ jobs:
     runs-on: windows-latest
     env:
       ST_VERSION: ${{ needs.version.outputs.version }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
     defaults:
       run:
         shell: msys2 {0}
@@ -274,25 +275,43 @@ jobs:
         pacboy: >-
           toolchain:p cmake:p ninja:p qt6-base:p qt6-tools:p qt6-translations:p
           eigen3:p boost:p libtiff:p libjpeg-turbo:p libpng:p zlib:p
-          opencl-headers:p opencl-clhpp:p opencl-icd:p nsis:p
+          opencl-headers:p opencl-clhpp:p opencl-icd:p nsis:p ccache:p
+
+    # The compile step takes most of the job time, so ccache keeps the objects of earlier runs.
+    - name: Restore the ccache folder
+      # A release tag builds all files again, so that no object of an earlier run goes into the release.
+      if: github.ref_type != 'tag'
+      uses: actions/cache@v4
+      with:
+        path: .ccache
+        key: ccache-windows-${{ github.sha }}
+        restore-keys: ccache-windows-
 
     - name: Configure CMake
       run: |
+        ccache --set-config=max_size=500M
+        ccache --zero-stats
         jpeg=$(ls /ucrt64/bin/libjpeg-*.dll | head -1)
         tiff=$(ls /ucrt64/bin/libtiff-*.dll | head -1)
         cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DST_USE_QT6=ON -DENABLE_OPENCL=ON \
           -DBUILD_INSTALLER_BY_DEFAULT=OFF -DCMAKE_PREFIX_PATH=/ucrt64 \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           -DLIBJPEG_DLL="$jpeg" -DLIBTIFF_DLL="$tiff"
 
     - name: Build
-      run: cmake --build build --parallel
+      run: |
+        cmake --build build --parallel
+        ccache --show-stats
 
     - name: Run autotests
       # The runner has no OpenCL device, and some tests fail on the current code, so the result is a warning.
       continue-on-error: true
       env:
         QT_QPA_PLATFORM: offscreen
-      run: ctest --test-dir build --output-on-failure --timeout 300
+      run: |
+        # The tests load the Qt DLLs copied into build, so Qt looks for its plugins only there and shows a message box that never closes.
+        export QT_PLUGIN_PATH="$(cygpath -m /ucrt64/share/qt6/plugins)"
+        ctest --test-dir build --output-on-failure --timeout 300
 
     - name: Make the portable folder
       run: |
