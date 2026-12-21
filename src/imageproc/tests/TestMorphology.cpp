@@ -1539,6 +1539,78 @@ BOOST_AUTO_TEST_CASE(test_hmr_random_vs_reference)
     }
 }
 
+static bool isBlack(BinaryImage const& img, int const x, int const y)
+{
+    return (img.data()[y * img.wordsPerLine() + (x >> 5)] >> (31 - (x & 31))) & 1;
+}
+
+BOOST_AUTO_TEST_CASE(test_brick_random_vs_naive)
+{
+    srand(12345);
+    for (int iter = 0; iter < 2000; ++iter)
+    {
+        int const width = 1 + rand() % 90;
+        int const height = 1 + rand() % 40;
+        BinaryImage img(width, height, WHITE);
+        for (int y = 0; y < height; ++y)
+        {
+            for (int x = 0; x < width; ++x)
+            {
+                if (rand() % 3 == 0)
+                {
+                    img.data()[y * img.wordsPerLine() + (x >> 5)] |= uint32_t(1) << (31 - (x & 31));
+                }
+            }
+        }
+
+        int const brick_w = 1 + rand() % 40;
+        int const brick_h = 1 + rand() % 20;
+        QPoint const origin(rand() % (brick_w + 4) - 2, rand() % (brick_h + 4) - 2);
+        Brick const brick(QSize(brick_w, brick_h), origin);
+        QRect const dst_area(
+            rand() % (width + 20) - 10, rand() % (height + 20) - 10,
+            1 + rand() % (width + 20), 1 + rand() % (height + 20)
+        );
+        BWColor const surroundings = (rand() & 1) ? BLACK : WHITE;
+        bool const dilate = (rand() & 1) != 0;
+
+        // Skip a src smaller than the brick with the spread color outside, because the old code does not give the exact result there.
+        if ((surroundings == BLACK) == dilate && (width < brick_w || height < brick_h))
+        {
+            continue;
+        }
+
+        BinaryImage const res = dilate
+                                ? dilateBrick(img, brick, dst_area, surroundings)
+                                : erodeBrick(img, brick, dst_area, surroundings);
+
+        bool ok = true;
+        for (int y = 0; y < dst_area.height() && ok; ++y)
+        {
+            for (int x = 0; x < dst_area.width() && ok; ++x)
+            {
+                bool acc = !dilate;
+                for (int dy = brick.minY(); dy <= brick.maxY(); ++dy)
+                {
+                    for (int dx = brick.minX(); dx <= brick.maxX(); ++dx)
+                    {
+                        int const sx = dst_area.left() + x - dx;
+                        int const sy = dst_area.top() + y - dy;
+                        bool const black = (sx >= 0 && sy >= 0 && sx < width && sy < height)
+                                           ? isBlack(img, sx, sy)
+                                           : surroundings == BLACK;
+                        acc = dilate ? (acc || black) : (acc && black);
+                    }
+                }
+                ok = (isBlack(res, x, y) == acc);
+            }
+        }
+        BOOST_REQUIRE_MESSAGE(ok, "iter " << iter << " size " << width << "x" << height
+                              << " brick " << brick_w << "x" << brick_h
+                              << " dilate " << dilate << " black surroundings " << (surroundings == BLACK));
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END();
 
 } // namespace tests
