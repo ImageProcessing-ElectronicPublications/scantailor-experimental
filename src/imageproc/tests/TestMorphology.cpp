@@ -21,6 +21,7 @@
 #include "BinaryImage.h"
 #include "BWColor.h"
 #include "Utils.h"
+#include "Grid.h"
 #include <QImage>
 #include <QSize>
 #include <QPoint>
@@ -28,6 +29,8 @@
 #include <algorithm>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
+#include <vector>
 #include <boost/test/unit_test.hpp>
 
 namespace imageproc
@@ -1608,6 +1611,63 @@ BOOST_AUTO_TEST_CASE(test_brick_random_vs_naive)
         BOOST_REQUIRE_MESSAGE(ok, "iter " << iter << " size " << width << "x" << height
                               << " brick " << brick_w << "x" << brick_h
                               << " dilate " << dilate << " black surroundings " << (surroundings == BLACK));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(test_hmr_pattern_set_vs_single_calls)
+{
+    static char const* const patterns[] =
+    {
+        "X+", "X+", "XXX - ", "X ?X  X- X- X  X ?", "XX?XX X+ X+ XX XX?", "   X+XXXX",
+        "XXX X XXX", "   ?+?   ", "?-? X ?+?"
+    };
+    // Each of the first two patterns grows a line down into a white row that the next pattern reads.
+    static int const widths[] = { 1, 1, 3, 3, 3, 3, 3, 3, 3 };
+    static int const heights[] = { 2, 2, 2, 6, 6, 3, 3, 3, 3 };
+    int const num_patterns = 9;
+
+    std::vector<Grid<char> > grids;
+    for (int p = 0; p < num_patterns; ++p)
+    {
+        Grid<char> grid(widths[p], heights[p]);
+        memcpy(grid.data(), patterns[p], widths[p] * heights[p]);
+        grids.push_back(grid);
+    }
+
+    srand(54321);
+    for (int iter = 0; iter < 30; ++iter)
+    {
+        int const w = 40 + rand() % 200;
+        int const h = 30 + rand() % 100;
+        BinaryImage img(w, h, WHITE);
+        // Dense blocks give many matches, so a pattern often reads the changes of an earlier pattern.
+        for (int b = 0; b < 15; ++b)
+        {
+            int const bx = rand() % w;
+            int const by = rand() % h;
+            int const bw = 1 + rand() % 40;
+            int const bh = 1 + rand() % 10;
+            for (int y = by; y < std::min(h, by + bh); ++y)
+            {
+                for (int x = bx; x < std::min(w, bx + bw); ++x)
+                {
+                    setBit(img, x, y, rand() % 3 != 0);
+                }
+            }
+        }
+
+        for (int s = 0; s < 2; ++s)
+        {
+            BWColor const surroundings = s ? BLACK : WHITE;
+            BinaryImage control(img);
+            for (int p = 0; p < num_patterns; ++p)
+            {
+                hitMissReplaceInPlace(control, surroundings, patterns[p], widths[p], heights[p]);
+            }
+            BinaryImage result(img);
+            hitMissReplaceInPlace(result, surroundings, grids);
+            BOOST_REQUIRE(result == control);
+        }
     }
 }
 

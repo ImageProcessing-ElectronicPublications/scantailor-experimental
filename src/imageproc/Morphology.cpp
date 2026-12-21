@@ -1569,47 +1569,130 @@ void applyShiftedMatches(
     }
 }
 
+// The caller makes sure that idx - 1 to idx + 1 are inside the line and not its last word.
+inline uint32_t loadShiftedWordInside(uint32_t const* line, int const idx, int const dx)
+{
+    int const base = idx + (dx >> 5);
+    int const shift = dx & 31;
+    uint32_t word = line[base] << shift;
+    if (shift)
+    {
+        word |= line[base + 1] >> (32 - shift);
+    }
+    return word;
+}
+
+// A row of the pattern origin and the column offset of one pattern pixel.
+struct PatternTap
+{
+    uint32_t const* line;
+    int dx;
+};
+
+template<bool Inside>
+inline uint32_t matchWord(
+    std::vector<PatternTap> const& hit_taps, std::vector<PatternTap> const& miss_taps,
+    int const idx, int const wpl, uint32_t const last_mask)
+{
+    uint32_t word = (idx == wpl - 1) ? last_mask : ~uint32_t(0);
+    for (PatternTap const& tap : hit_taps)
+    {
+        if (!word)
+        {
+            return 0;
+        }
+        word &= Inside ? loadShiftedWordInside(tap.line, idx, tap.dx)
+                : loadShiftedWord(tap.line, wpl, idx, tap.dx, last_mask);
+    }
+    for (PatternTap const& tap : miss_taps)
+    {
+        if (!word)
+        {
+            return 0;
+        }
+        word &= ~(Inside ? loadShiftedWordInside(tap.line, idx, tap.dx)
+                  : loadShiftedWord(tap.line, wpl, idx, tap.dx, last_mask));
+    }
+    return word;
+}
+
+void findBlackRange(
+    BinaryImage const& img, int const y, uint32_t const last_mask,
+    std::vector<int>& first_black, std::vector<int>& last_black)
+{
+    int const wpl = img.wordsPerLine();
+    uint32_t const* const line = img.data() + y * wpl;
+    int first = 0;
+    while (first < wpl && !loadWord(line, wpl, first, last_mask))
+    {
+        ++first;
+    }
+    int last = wpl - 1;
+    while (last > first && !loadWord(line, wpl, last, last_mask))
+    {
+        --last;
+    }
+    first_black[y] = (first < wpl) ? first : wpl;
+    last_black[y] = (first < wpl) ? last : -1;
+}
+
+uint32_t lastWordMask(BinaryImage const& img)
+{
+    int const width = img.width();
+    return (width & 31) ? ~(~uint32_t(0) >> (width & 31)) : ~uint32_t(0);
+}
+
+// The first and the last word with black pixels in each row, or an empty range.
+void findBlackRanges(
+    BinaryImage const& img, std::vector<int>& first_black, std::vector<int>& last_black)
+{
+    int const height = img.height();
+    uint32_t const last_mask = lastWordMask(img);
+    first_black.assign(height, img.wordsPerLine());
+    last_black.assign(height, -1);
+    for (int y = 0; y < height; ++y)
+    {
+        findBlackRange(img, y, last_mask, first_black, last_black);
+    }
+}
+
 // Each word stops at its first failed hit, so a white area costs about one read for each pattern.
 void hitMissReplaceOnWhite(
     BinaryImage& img,
     std::vector<QPoint> const& hits, std::vector<QPoint> const& misses,
     std::vector<QPoint> const& white_to_black,
-    std::vector<QPoint> const& black_to_white)
+    std::vector<QPoint> const& black_to_white,
+    std::vector<int>& first_black, std::vector<int>& last_black)
 {
     if (img.isNull())
     {
         return;
     }
 
-    int const width = img.width();
     int const height = img.height();
     int const wpl = img.wordsPerLine();
-    uint32_t const last_mask = (width & 31) ? ~(~uint32_t(0) >> (width & 31)) : ~uint32_t(0);
+    uint32_t const last_mask = lastWordMask(img);
     uint32_t const* const data = static_cast<BinaryImage const&>(img).data();
 
-    // The first and the last word with black pixels in each row, or an empty range.
-    std::vector<int> first_black(height, wpl);
-    std::vector<int> last_black(height, -1);
-    for (int y = 0; y < height; ++y)
+    // The words from inside_begin to inside_end read no word outside the line and not its last word.
+    int min_base = 0;
+    int max_base = 0;
+    for (QPoint const& pt : hits)
     {
-        uint32_t const* const line = data + y * wpl;
-        int first = 0;
-        while (first < wpl && !loadWord(line, wpl, first, last_mask))
-        {
-            ++first;
-        }
-        int last = wpl - 1;
-        while (last > first && !loadWord(line, wpl, last, last_mask))
-        {
-            --last;
-        }
-        if (first < wpl)
-        {
-            first_black[y] = first;
-            last_black[y] = last;
-        }
+        min_base = std::min(min_base, pt.x() >> 5);
+        max_base = std::max(max_base, pt.x() >> 5);
     }
+    for (QPoint const& pt : misses)
+    {
+        min_base = std::min(min_base, pt.x() >> 5);
+        max_base = std::max(max_base, pt.x() >> 5);
+    }
+    int const inside_begin = -min_base;
+    int const inside_end = wpl - 2 - max_base;
 
+    std::vector<PatternTap> hit_taps(hits.size());
+    std::vector<PatternTap> miss_taps;
+    miss_taps.reserve(misses.size());
     std::vector<std::pair<int, uint32_t> > matches;
     for (int y = 0; y < height; ++y)
     {
@@ -1628,31 +1711,55 @@ void hitMissReplaceOnWhite(
             begin = std::max(begin, first_black[sy] - base - 1);
             end = std::min(end, last_black[sy] - base + 1);
         }
-
-        for (int idx = begin; idx < end; ++idx)
+        if (begin >= end)
         {
-            uint32_t word = (idx == wpl - 1) ? last_mask : ~uint32_t(0);
-            for (size_t i = 0; i < hits.size() && word; ++i)
+            continue;
+        }
+
+        for (size_t i = 0; i < hits.size(); ++i)
+        {
+            hit_taps[i].line = data + (y + hits[i].y()) * wpl;
+            hit_taps[i].dx = hits[i].x();
+        }
+        miss_taps.clear();
+        for (QPoint const& pt : misses)
+        {
+            int const sy = y + pt.y();
+            if (sy >= 0 && sy < height)
             {
-                word &= loadShiftedWord(
-                            data + (y + hits[i].y()) * wpl, wpl, idx, hits[i].x(), last_mask
-                        );
+                PatternTap const tap = { data + sy * wpl, pt.x() };
+                miss_taps.push_back(tap);
             }
-            for (size_t i = 0; i < misses.size() && word; ++i)
-            {
-                int const sy = y + misses[i].y();
-                if (sy >= 0 && sy < height)
-                {
-                    word &= ~loadShiftedWord(
-                                data + sy * wpl, wpl, idx, misses[i].x(), last_mask
-                            );
-                }
-            }
-            if (word)
+        }
+
+        int const mid_begin = std::min(end, std::max(begin, inside_begin));
+        int const mid_end = std::max(mid_begin, std::min(end, inside_end));
+        for (int idx = begin; idx < mid_begin; ++idx)
+        {
+            if (uint32_t const word = matchWord<false>(hit_taps, miss_taps, idx, wpl, last_mask))
             {
                 matches.push_back(std::make_pair(y * wpl + idx, word));
             }
         }
+        for (int idx = mid_begin; idx < mid_end; ++idx)
+        {
+            if (uint32_t const word = matchWord<true>(hit_taps, miss_taps, idx, wpl, last_mask))
+            {
+                matches.push_back(std::make_pair(y * wpl + idx, word));
+            }
+        }
+        for (int idx = mid_end; idx < end; ++idx)
+        {
+            if (uint32_t const word = matchWord<false>(hit_taps, miss_taps, idx, wpl, last_mask))
+            {
+                matches.push_back(std::make_pair(y * wpl + idx, word));
+            }
+        }
+    }
+
+    if (matches.empty())
+    {
+        return;
     }
 
     applyShiftedMatches(
@@ -1663,16 +1770,43 @@ void hitMissReplaceOnWhite(
         img, matches, black_to_white, last_mask,
         [](uint32_t& dst, uint32_t const bits) { dst &= ~bits; }
     );
+
+    // Only rows with a replacement can change, so the next pattern scans only these rows again.
+    int min_dy = height;
+    int max_dy = -height;
+    for (QPoint const& pt : white_to_black)
+    {
+        min_dy = std::min(min_dy, pt.y());
+        max_dy = std::max(max_dy, pt.y());
+    }
+    for (QPoint const& pt : black_to_white)
+    {
+        min_dy = std::min(min_dy, pt.y());
+        max_dy = std::max(max_dy, pt.y());
+    }
+    std::vector<char> changed(height, 0);
+    for (std::pair<int, uint32_t> const& match : matches)
+    {
+        int const y = match.first / wpl;
+        for (int sy = std::max(0, y + min_dy); sy <= std::min(height - 1, y + max_dy); ++sy)
+        {
+            changed[sy] = 1;
+        }
+    }
+    for (int y = 0; y < height; ++y)
+    {
+        if (changed[y])
+        {
+            findBlackRange(img, y, last_mask, first_black, last_black);
+        }
+    }
 }
 
-} // anonymous namespace
-
-void hitMissReplaceInPlace(
-    BinaryImage& img,
-    BWColor const src_surroundings,
-    char const* const pattern,
-    int const pattern_width,
-    int const pattern_height)
+// Returns false if the pattern has no pixels to replace.
+bool parseHitMissPattern(
+    char const* const pattern, int const pattern_width, int const pattern_height,
+    std::vector<QPoint>& hits, std::vector<QPoint>& misses,
+    std::vector<QPoint>& white_to_black, std::vector<QPoint>& black_to_white)
 {
     // It's better to have the origin at one of the replacement positions.
     // Otherwise we may miss a partially outside-of-image match because
@@ -1696,18 +1830,13 @@ void hitMissReplaceInPlace(
     else
     {
         // No replacements requested - nothing to do.
-        return;
+        return false;
     }
 
     QPoint const origin(
         (origin_pos - pattern) % pattern_width,
         (origin_pos - pattern) / pattern_width
     );
-
-    std::vector<QPoint> hits;
-    std::vector<QPoint> misses;
-    std::vector<QPoint> white_to_black;
-    std::vector<QPoint> black_to_white;
 
     char const* p = pattern;
     for (int y = 0; y < pattern_height; ++y)
@@ -1738,12 +1867,15 @@ void hitMissReplaceInPlace(
         }
     }
 
-    if (src_surroundings == WHITE && !hits.empty())
-    {
-        hitMissReplaceOnWhite(img, hits, misses, white_to_black, black_to_white);
-        return;
-    }
+    return true;
+}
 
+void hitMissReplaceGeneral(
+    BinaryImage& img, BWColor const src_surroundings,
+    std::vector<QPoint> const& hits, std::vector<QPoint> const& misses,
+    std::vector<QPoint> const& white_to_black,
+    std::vector<QPoint> const& black_to_white)
+{
     BinaryImage const matches(hitMissMatch(img, src_surroundings, hits, misses));
     QRect const rect(img.rect());
 
@@ -1767,6 +1899,91 @@ void hitMissReplaceInPlace(
         rasterOp<RopSubtract<RopDst, RopSrc> >(
             img, dst_rect, matches, src_rect.topLeft()
         );
+    }
+}
+
+} // anonymous namespace
+
+void hitMissReplaceInPlace(
+    BinaryImage& img,
+    BWColor const src_surroundings,
+    char const* const pattern,
+    int const pattern_width,
+    int const pattern_height)
+{
+    std::vector<QPoint> hits;
+    std::vector<QPoint> misses;
+    std::vector<QPoint> white_to_black;
+    std::vector<QPoint> black_to_white;
+    if (!parseHitMissPattern(
+                pattern, pattern_width, pattern_height,
+                hits, misses, white_to_black, black_to_white))
+    {
+        return;
+    }
+
+    if (src_surroundings == WHITE && !hits.empty())
+    {
+        std::vector<int> first_black;
+        std::vector<int> last_black;
+        findBlackRanges(img, first_black, last_black);
+        hitMissReplaceOnWhite(
+            img, hits, misses, white_to_black, black_to_white, first_black, last_black
+        );
+        return;
+    }
+
+    hitMissReplaceGeneral(img, src_surroundings, hits, misses, white_to_black, black_to_white);
+}
+
+void hitMissReplaceInPlace(
+    BinaryImage& img,
+    BWColor const src_surroundings,
+    std::vector<Grid<char> > const& patterns)
+{
+    // Each pattern updates the ranges of its changed rows, so the set reads each white row only once.
+    std::vector<int> first_black;
+    std::vector<int> last_black;
+    bool ranges_valid = false;
+
+    for (Grid<char> const& pattern : patterns)
+    {
+        if (pattern.stride() != pattern.width())
+        {
+            throw std::invalid_argument(
+                "hitMissReplaceInPlace: patterns with extended stride are not supported"
+            );
+        }
+
+        std::vector<QPoint> hits;
+        std::vector<QPoint> misses;
+        std::vector<QPoint> white_to_black;
+        std::vector<QPoint> black_to_white;
+        if (!parseHitMissPattern(
+                    pattern.data(), pattern.width(), pattern.height(),
+                    hits, misses, white_to_black, black_to_white))
+        {
+            continue;
+        }
+
+        if (src_surroundings == WHITE && !hits.empty())
+        {
+            if (!ranges_valid)
+            {
+                findBlackRanges(img, first_black, last_black);
+                ranges_valid = true;
+            }
+            hitMissReplaceOnWhite(
+                img, hits, misses, white_to_black, black_to_white, first_black, last_black
+            );
+        }
+        else
+        {
+            hitMissReplaceGeneral(
+                img, src_surroundings, hits, misses, white_to_black, black_to_white
+            );
+            ranges_valid = false;
+        }
     }
 }
 
