@@ -390,6 +390,203 @@ void spreadInDirection(
     tmp_images.store(tmp);
 }
 
+// Bricks up to this height take the row buffer path, because its vertical step reads each buffered row once for every dst row.
+static int const MAX_ROW_BRICK_HEIGHT = 16;
+
+struct RowOr
+{
+    static uint32_t apply(uint32_t a, uint32_t b)
+    {
+        return a | b;
+    }
+};
+
+struct RowAnd
+{
+    static uint32_t apply(uint32_t a, uint32_t b)
+    {
+        return a & b;
+    }
+};
+
+// Bits outside the word array read as zero, so that callers can read past both ends.
+inline uint32_t loadBits(uint32_t const* words, int const num_words, int const bit_pos)
+{
+    int const widx = (bit_pos >= 0) ? (bit_pos >> 5) : -((31 - bit_pos) >> 5);
+    int const shift = bit_pos - widx * 32;
+    uint32_t const hi = (widx >= 0 && widx < num_words) ? words[widx] : 0;
+    if (shift == 0)
+    {
+        return hi;
+    }
+    uint32_t const lo = (widx + 1 >= 0 && widx + 1 < num_words) ? words[widx + 1] : 0;
+    return (hi << shift) | (lo >> (32 - shift));
+}
+
+inline uint32_t bitRangeMask(int const first_bit, int const end_bit)
+{
+    int const lo = std::max(first_bit, 0);
+    int const hi = std::min(end_bit, 32);
+    if (lo >= hi)
+    {
+        return 0;
+    }
+    uint32_t const hi_mask = (hi == 32) ? ~uint32_t(0) : ~(~uint32_t(0) >> hi);
+    return hi_mask & (~uint32_t(0) >> lo);
+}
+
+// The result is the same as the shifted raster passes, but each row goes through small buffers that stay in the CPU cache.
+template<typename Op>
+void dilateOrErodeBrickByRows(
+    BinaryImage& dst, BinaryImage const& src, Brick const& brick,
+    QRect const& dst_area, BWColor const src_surroundings)
+{
+    uint32_t const surr_word = (src_surroundings == BLACK) ? ~uint32_t(0) : 0;
+    int const dst_width = dst_area.width();
+    int const dst_wpl = dst.wordsPerLine();
+    int const src_width = src.width();
+    int const src_height = src.height();
+    int const src_wpl = src.wordsPerLine();
+    uint32_t const* const src_data = src.data();
+    int const brick_w = brick.width();
+    int const brick_h = brick.height();
+
+    // Bit k of an ext row is the src pixel at x = ext_x0 + k, or the surroundings outside src.
+    int const ext_x0 = dst_area.left() - brick.maxX();
+    int const ext_bits = dst_width + brick_w - 1;
+    int const ext_words = (ext_bits + 31) / 32;
+    int const src_k0 = std::max(0, -ext_x0);
+    int const src_k1 = std::min(ext_bits, src_width - ext_x0);
+
+    std::vector<uint32_t> ext(ext_words);
+    std::vector<uint32_t> ring(brick_h * dst_wpl);
+
+    uint32_t* const ext_data = ext.data();
+
+    // The result goes to out, which can be ext itself, because word i reads only words i and above.
+    auto shiftedOp = [ext_data, ext_words](int const shift, int const num_words, uint32_t* const out)
+    {
+        int const word_shift = shift >> 5;
+        int const bit_shift = shift & 31;
+        int i = 0;
+        if (bit_shift == 0)
+        {
+            int const end = std::min(num_words, ext_words - word_shift);
+            for (; i < end; ++i)
+            {
+                out[i] = Op::apply(ext_data[i], ext_data[i + word_shift]);
+            }
+        }
+        else
+        {
+            int const end = std::min(num_words, ext_words - word_shift - 1);
+            for (; i < end; ++i)
+            {
+                uint32_t const bits = (ext_data[i + word_shift] << bit_shift)
+                                      | (ext_data[i + word_shift + 1] >> (32 - bit_shift));
+                out[i] = Op::apply(ext_data[i], bits);
+            }
+        }
+        for (; i < num_words; ++i)
+        {
+            out[i] = Op::apply(ext_data[i], loadBits(ext_data, ext_words, i * 32 + shift));
+        }
+    };
+
+    // Words between these indexes take all their bits from src, so they need no mask.
+    int const full_first = (src_k0 + 31) / 32;
+    int const full_end = std::max(full_first, src_k1 / 32);
+    int const src_word0 = (ext_x0 >= 0) ? (ext_x0 >> 5) : -((31 - ext_x0) >> 5);
+    int const src_bit_shift = ext_x0 - src_word0 * 32;
+
+    auto loadExtWord = [&](uint32_t const* const src_line, int const i)
+    {
+        int const first_bit = i * 32;
+        uint32_t const bits = loadBits(src_line, src_wpl, ext_x0 + first_bit);
+        uint32_t const mask = bitRangeMask(src_k0 - first_bit, src_k1 - first_bit);
+        ext_data[i] = (bits & mask) | (surr_word & ~mask);
+    };
+
+    auto makeRow = [&](int const y, uint32_t* const out)
+    {
+        if (y < 0 || y >= src_height || src_k0 >= src_k1)
+        {
+            std::fill(out, out + dst_wpl, surr_word);
+            return;
+        }
+
+        uint32_t const* const src_line = src_data + y * src_wpl;
+        for (int i = 0; i < full_first && i < ext_words; ++i)
+        {
+            loadExtWord(src_line, i);
+        }
+        uint32_t const* const src_words = src_line + src_word0;
+        if (src_bit_shift == 0)
+        {
+            for (int i = full_first; i < full_end; ++i)
+            {
+                ext_data[i] = src_words[i];
+            }
+        }
+        else
+        {
+            for (int i = full_first; i < full_end; ++i)
+            {
+                ext_data[i] = (src_words[i] << src_bit_shift)
+                              | (src_words[i + 1] >> (32 - src_bit_shift));
+            }
+        }
+        for (int i = full_end; i < ext_words; ++i)
+        {
+            loadExtWord(src_line, i);
+        }
+
+        // Windows of the same span overlap, so a span that doubles and one last pass cover the whole brick width.
+        int span = 1;
+        for (; span * 2 <= brick_w; span *= 2)
+        {
+            shiftedOp(span, ext_words, ext_data);
+        }
+        int const rest = brick_w - span;
+        if (rest > 0)
+        {
+            shiftedOp(rest, dst_wpl, out);
+        }
+        else
+        {
+            std::copy(ext_data, ext_data + dst_wpl, out);
+        }
+    };
+
+    // A dst row at global y needs the horizontal rows from y - maxY to y - minY, which the ring keeps.
+    int const y0 = dst_area.top();
+    for (int y = y0 - brick.maxY(); y < y0 - brick.minY(); ++y)
+    {
+        int const slot = (y - (y0 - brick.maxY())) % brick_h;
+        makeRow(y, &ring[slot * dst_wpl]);
+    }
+
+    uint32_t const last_mask = bitRangeMask(0, dst_width - (dst_wpl - 1) * 32);
+    uint32_t* dst_line = dst.data();
+    for (int r = 0; r < dst_area.height(); ++r, dst_line += dst_wpl)
+    {
+        int const y = y0 + r - brick.minY();
+        int const slot = (y - (y0 - brick.maxY())) % brick_h;
+        makeRow(y, &ring[slot * dst_wpl]);
+
+        std::copy(ring.begin(), ring.begin() + dst_wpl, dst_line);
+        for (int s = 1; s < brick_h; ++s)
+        {
+            uint32_t const* const slot_words = &ring[s * dst_wpl];
+            for (int i = 0; i < dst_wpl; ++i)
+            {
+                dst_line[i] = Op::apply(dst_line[i], slot_words[i]);
+            }
+        }
+        dst_line[dst_wpl - 1] &= last_mask;
+    }
+}
+
 void dilateOrErodeBrick(
     BinaryImage& dst, BinaryImage const& src, Brick const& brick,
     QRect const& dst_area, BWColor const src_surroundings,
@@ -398,6 +595,21 @@ void dilateOrErodeBrick(
     assert(!src.isNull());
     assert(!brick.isEmpty());
     assert(!dst_area.isEmpty());
+
+    // When the src is smaller than the brick, the old path keeps its own results for a spread color in the surroundings.
+    bool const src_covers_brick = src.width() >= brick.width() && src.height() >= brick.height();
+    if (brick.height() <= MAX_ROW_BRICK_HEIGHT && (src_surroundings != spreading_color || src_covers_brick))
+    {
+        if (spreading_color == BLACK)
+        {
+            dilateOrErodeBrickByRows<RowOr>(dst, src, brick, dst_area, src_surroundings);
+        }
+        else
+        {
+            dilateOrErodeBrickByRows<RowAnd>(dst, src, brick, dst_area, src_surroundings);
+        }
+        return;
+    }
 
     if (!extendByBrick(src.rect(), brick).intersects(dst_area))
     {
