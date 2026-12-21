@@ -64,6 +64,7 @@
 #include "ErrorWidget.h"
 #include "imageproc/BinaryImage.h"
 #include "imageproc/PolygonUtils.h"
+#include <tiff.h>
 
 #include "CommandLine.h"
 
@@ -176,6 +177,9 @@ Task::processScaled(
 {
     status.throwIfCancelled();
 
+    // The project holds the TIFF options, so the GUI and later CLI runs write the same format.
+    TiffOutputOptions const tiff_options(m_ptrSettings->tiffOptions());
+
     Params params(m_ptrSettings->getParams(m_pageId));
     RenderParams const render_params(params.colorParams());
     QString const out_file_path(m_outFileNameGen.filePathFor(m_pageId));
@@ -205,6 +209,7 @@ Task::processScaled(
         orig_image_transform->fingerprint(),
         generator.outputImageRect(), generator.outputContentRect(), params
     );
+    new_output_image_params.setTiffOptions(tiff_options);
 
     ZoneSet const new_picture_zones(m_ptrSettings->pictureZonesForPage(m_pageId));
     ZoneSet const new_fill_zones(m_ptrSettings->fillZonesForPage(m_pageId));
@@ -361,7 +366,19 @@ Task::processScaled(
 
         bool invalidate_params = false;
 
-        if (!TiffWriter::writeImage(out_file_path, out_img))
+        bool const bitonal = out_img.format() == QImage::Format_Mono || out_img.format() == QImage::Format_MonoLSB;
+        int compression = (bitonal || tiff_options.compressionNonBW == 0)
+                          ? tiff_options.compression : tiff_options.compressionNonBW;
+        // Despeckle and the picture zones read exact pixels back from the file, and JPEG cannot store 1-bit, palette or alpha images.
+        bool const jpeg_allowed = params.colorParams().colorMode() == ColorParams::COLOR_GRAYSCALE && !bitonal
+                                  && !out_img.hasAlphaChannel()
+                                  && (out_img.format() != QImage::Format_Indexed8 || out_img.isGrayscale());
+        if (compression == COMPRESSION_JPEG && !jpeg_allowed)
+        {
+            compression = tiff_options.compression != COMPRESSION_JPEG ? tiff_options.compression : 0;
+        }
+
+        if (!TiffWriter::writeImage(out_file_path, out_img, compression))
         {
             invalidate_params = true;
         }

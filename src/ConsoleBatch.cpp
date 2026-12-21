@@ -1386,6 +1386,14 @@ ConsoleBatch::setupOutput(std::set<PageId> allPages)
     if (cli.hasScalingFactor())
         output->getSettings()->setScalingFactor(cli.getScalingFactor());
 
+    // A flag changes the project value, so a later run without the flag keeps the format.
+    output::TiffOutputOptions tiff_options(output->getSettings()->tiffOptions());
+    if (cli.hasTiffCompression())
+        tiff_options.compression = cli.getTiffCompression();
+    if (cli.hasTiffCompressionNonBW())
+        tiff_options.compressionNonBW = cli.getTiffCompressionNonBW();
+    output->getSettings()->setTiffOptions(tiff_options);
+
     for (std::set<PageId>::iterator i=allPages.begin(); i!=allPages.end(); i++)
     {
         PageId page = *i;

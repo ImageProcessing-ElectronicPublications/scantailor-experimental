@@ -129,6 +129,16 @@ Filter::saveSettings(
 {
     QDomElement filter_el(doc.createElement("output"));
     filter_el.setAttribute("scalingFactor", Utils::doubleToString(m_ptrSettings->scalingFactor()));
+    // Only values other than the default go to the project, so that a project without the options stays the same.
+    TiffOutputOptions const tiff_options(m_ptrSettings->tiffOptions());
+    if (tiff_options.compression != 0)
+    {
+        filter_el.setAttribute("tiffCompression", tiff_options.compression);
+    }
+    if (tiff_options.compressionNonBW != 0)
+    {
+        filter_el.setAttribute("tiffCompressionNonBW", tiff_options.compressionNonBW);
+    }
 
     writer.enumPages([this, &doc, &filter_el](PageId const& page_id, int numeric_id)
     {
@@ -171,6 +181,10 @@ Filter::loadSettings(ProjectReader const& reader, QDomElement const& filters_el)
     );
 
     m_ptrSettings->setScalingFactor(scalingFactorFromString(filter_el.attribute("scalingFactor")));
+    TiffOutputOptions tiff_options;
+    tiff_options.compression = OutputImageParams::tiffCompressionFromString(filter_el.attribute("tiffCompression"));
+    tiff_options.compressionNonBW = OutputImageParams::tiffCompressionFromString(filter_el.attribute("tiffCompressionNonBW"));
+    m_ptrSettings->setTiffOptions(tiff_options);
 
     QString const page_tag_name("page");
     QDomNode node(filter_el.firstChild());
