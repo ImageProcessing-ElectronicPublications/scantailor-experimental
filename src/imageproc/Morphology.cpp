@@ -27,6 +27,7 @@
 #include <QDebug>
 #include <boost/foreach.hpp>
 #include <vector>
+#include <utility>
 #include <stdexcept>
 #include <algorithm>
 #include <math.h>
@@ -1291,6 +1292,169 @@ BinaryImage hitMissReplace(
 }
 
 
+namespace
+{
+
+// Pixels outside the image and the padding bits of the last word read as white.
+inline uint32_t loadWord(
+    uint32_t const* line, int const wpl, int const idx, uint32_t const last_mask)
+{
+    if (idx < 0 || idx >= wpl)
+    {
+        return 0;
+    }
+    return (idx == wpl - 1) ? (line[idx] & last_mask) : line[idx];
+}
+
+inline uint32_t loadShiftedWord(
+    uint32_t const* line, int const wpl, int const idx, int const dx, uint32_t const last_mask)
+{
+    int const base = idx + (dx >> 5);
+    int const shift = dx & 31;
+    uint32_t word = loadWord(line, wpl, base, last_mask) << shift;
+    if (shift)
+    {
+        word |= loadWord(line, wpl, base + 1, last_mask) >> (32 - shift);
+    }
+    return word;
+}
+
+template<typename Combine>
+void applyShiftedMatches(
+    BinaryImage& img, std::vector<std::pair<int, uint32_t> > const& matches,
+    std::vector<QPoint> const& offsets, uint32_t const last_mask, Combine combine)
+{
+    int const height = img.height();
+    int const wpl = img.wordsPerLine();
+    uint32_t* const data = img.data();
+
+    BOOST_FOREACH (QPoint const& offset, offsets)
+    {
+        int const shift = offset.x() & 31;
+        for (std::pair<int, uint32_t> const& match : matches)
+        {
+            int const y = match.first / wpl + offset.y();
+            int const base = match.first % wpl + (offset.x() >> 5);
+            if (y < 0 || y >= height)
+            {
+                continue;
+            }
+            uint32_t* const line = data + y * wpl;
+            uint32_t const parts[2] = {
+                match.second >> shift, shift ? (match.second << (32 - shift)) : 0
+            };
+            for (int i = 0; i < 2; ++i)
+            {
+                int const idx = base + i;
+                if (idx >= 0 && idx < wpl && parts[i])
+                {
+                    combine(
+                        line[idx], (idx == wpl - 1) ? (parts[i] & last_mask) : parts[i]
+                    );
+                }
+            }
+        }
+    }
+}
+
+// Each word stops at its first failed hit, so a white area costs about one read for each pattern.
+void hitMissReplaceOnWhite(
+    BinaryImage& img,
+    std::vector<QPoint> const& hits, std::vector<QPoint> const& misses,
+    std::vector<QPoint> const& white_to_black,
+    std::vector<QPoint> const& black_to_white)
+{
+    if (img.isNull())
+    {
+        return;
+    }
+
+    int const width = img.width();
+    int const height = img.height();
+    int const wpl = img.wordsPerLine();
+    uint32_t const last_mask = (width & 31) ? ~(~uint32_t(0) >> (width & 31)) : ~uint32_t(0);
+    uint32_t const* const data = static_cast<BinaryImage const&>(img).data();
+
+    // The first and the last word with black pixels in each row, or an empty range.
+    std::vector<int> first_black(height, wpl);
+    std::vector<int> last_black(height, -1);
+    for (int y = 0; y < height; ++y)
+    {
+        uint32_t const* const line = data + y * wpl;
+        int first = 0;
+        while (first < wpl && !loadWord(line, wpl, first, last_mask))
+        {
+            ++first;
+        }
+        int last = wpl - 1;
+        while (last > first && !loadWord(line, wpl, last, last_mask))
+        {
+            --last;
+        }
+        if (first < wpl)
+        {
+            first_black[y] = first;
+            last_black[y] = last;
+        }
+    }
+
+    std::vector<std::pair<int, uint32_t> > matches;
+    for (int y = 0; y < height; ++y)
+    {
+        // A word can match only if each hit reads a black word of its row.
+        int begin = 0;
+        int end = wpl;
+        for (size_t i = 0; i < hits.size() && begin < end; ++i)
+        {
+            int const sy = y + hits[i].y();
+            if (sy < 0 || sy >= height)
+            {
+                end = begin;
+                break;
+            }
+            int const base = hits[i].x() >> 5;
+            begin = std::max(begin, first_black[sy] - base - 1);
+            end = std::min(end, last_black[sy] - base + 1);
+        }
+
+        for (int idx = begin; idx < end; ++idx)
+        {
+            uint32_t word = (idx == wpl - 1) ? last_mask : ~uint32_t(0);
+            for (size_t i = 0; i < hits.size() && word; ++i)
+            {
+                word &= loadShiftedWord(
+                            data + (y + hits[i].y()) * wpl, wpl, idx, hits[i].x(), last_mask
+                        );
+            }
+            for (size_t i = 0; i < misses.size() && word; ++i)
+            {
+                int const sy = y + misses[i].y();
+                if (sy >= 0 && sy < height)
+                {
+                    word &= ~loadShiftedWord(
+                                data + sy * wpl, wpl, idx, misses[i].x(), last_mask
+                            );
+                }
+            }
+            if (word)
+            {
+                matches.push_back(std::make_pair(y * wpl + idx, word));
+            }
+        }
+    }
+
+    applyShiftedMatches(
+        img, matches, white_to_black, last_mask,
+        [](uint32_t& dst, uint32_t const bits) { dst |= bits; }
+    );
+    applyShiftedMatches(
+        img, matches, black_to_white, last_mask,
+        [](uint32_t& dst, uint32_t const bits) { dst &= ~bits; }
+    );
+}
+
+} // anonymous namespace
+
 void hitMissReplaceInPlace(
     BinaryImage& img,
     BWColor const src_surroundings,
@@ -1360,6 +1524,12 @@ void hitMissReplaceInPlace(
                 );
             }
         }
+    }
+
+    if (src_surroundings == WHITE && !hits.empty())
+    {
+        hitMissReplaceOnWhite(img, hits, misses, white_to_black, black_to_white);
+        return;
     }
 
     BinaryImage const matches(hitMissMatch(img, src_surroundings, hits, misses));
