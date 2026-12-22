@@ -146,6 +146,7 @@ SET(
 SET(
     cli_only_sources
     ConsoleBatch.cpp ConsoleBatch.h
+    FreeMemory.cpp FreeMemory.h
     main-cli.cpp
 )
 

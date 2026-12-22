@@ -339,8 +339,9 @@ CommandLine::printHelp()
     std::cout << "\t--start-filter=<1...6>\t\t\t-- default: 1" << "\n";
     std::cout << "\t--end-filter=<1...6>\t\t\t-- default: 6" << "\n";
     std::cout << "\t--output-project=, -o=<project_name>" << "\n";
-    std::cout << "\t--threads=, -j=<n|auto>\t\t\t-- process n pages at the same time; auto: one page for each processor core;" << "\n";
-    std::cout << "\t\t\t\t\t\t   each page needs its own memory; at most one page for each core. default: 1" << "\n";
+    std::cout << "\t--threads=, -j=<n|auto>\t\t\t-- process n pages at the same time; default: auto, one page for each processor core," << "\n";
+    std::cout << "\t\t\t\t\t\t   but at most one page for each GB of free memory, and fewer for large scans; n is at most the number of cores;" << "\n";
+    std::cout << "\t\t\t\t\t\t   without this option, one page when OpenCL is on in the gui settings" << "\n";
     std::cout << "\t--tiff-compression=<lzw|deflate|packbits|jpeg|none|default>\t-- for all output tiffs; default: lzw, and ccitt g4 for black and white;" << "\n";
     std::cout << "\t\t\t\t\t\t   jpeg applies only to color and grayscale tiffs of the color_grayscale mode; other tiffs get" << "\n";
     std::cout << "\t\t\t\t\t\t   the --tiff-compression value, or the default when that value is jpeg too;" << "\n";
