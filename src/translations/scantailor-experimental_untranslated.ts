@@ -160,6 +160,19 @@
     </message>
 </context>
 <context>
+    <name>ApplyToButton</name>
+    <message>
+        <location filename="../ApplyToButton.cpp" line="58"/>
+        <source>Apply to selected (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ApplyToButton.cpp" line="59"/>
+        <source>Apply the setting of the current page to all selected pages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>BatchProcessingLowerPanel</name>
     <message>
         <location filename="../ui/BatchProcessingLowerPanel.ui" line="14"/>
