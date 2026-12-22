@@ -55,12 +55,17 @@ public:
         :	m_queue(queue)
         ,	m_numExceptions(std::uncaught_exceptions())
     {
+#ifdef _WIN32
         if (isDodgyDevice(device))
         {
             // All instances share the mutex, because the settings dialog can make a new instance while tasks use the old one.
             static std::mutex mutex;
             m_lock = std::unique_lock<std::mutex>(mutex);
         }
+#else
+        // The Linux driver for the same GPU does not hang, so the operations can run in parallel there.
+        Q_UNUSED(device);
+#endif
     }
 
     ~DeviceLock()
