@@ -29,6 +29,8 @@
 #include <functional>
 #include <mutex>
 #include <stdexcept>
+#include <system_error>
+#include <cstdint>
 #include <memory>
 #include <thread>
 #include <cmath>
@@ -44,6 +46,7 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
 #include <QThread>
+#include <QSettings>
 #include <QtCore/QDebug>
 #include <QtCore/QTextStream>
 #include <QtCore/QStringList>
@@ -58,6 +61,7 @@
 #include <cstdio>
 
 #include "Utils.h"
+#include "FreeMemory.h"
 #include "IntrusivePtr.h"
 #include "NonCopyable.h"
 #include "ProjectPages.h"
@@ -543,6 +547,18 @@ runPages(int const count, int const threads, std::function<void(int)> const& pro
             });
         }
     }
+    catch (std::system_error const&)
+    {
+        // If the system refuses more threads, the workers that started do all the pages, or this thread does them.
+        if (workers.empty())
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                process_page(i);
+            }
+            return;
+        }
+    }
     catch (...)
     {
         // Without the join, the destructor of a running std::thread stops the program.
@@ -557,19 +573,68 @@ runPages(int const count, int const threads, std::function<void(int)> const& pro
     }
 }
 
+static uint64_t const MIN_MEMORY_PER_PAGE = uint64_t(1) << 30;
+
 static int
-threadCount(CommandLine const& cli)
+autoThreadCount(
+    ProjectPages const& pages, bool const only_loads_images,
+    double const scaling_factor, uint64_t const free_memory, int const max_threads)
 {
-    if (!cli.hasThreads())
+    // Some filters use about 13 bytes for each pixel of the scan, and the output adds two 32-bit images.
+    double const memory_per_pixel = 16.0 + 8.0 * scaling_factor * scaling_factor;
+    uint64_t memory_per_page = MIN_MEMORY_PER_PAGE;
+    PageSequence const sequence(pages.toPageSequence(IMAGE_VIEW));
+    for (size_t i = 0; i < sequence.numPages(); ++i)
     {
+        // The page size of the project is the size of the largest page, so one large scan makes all pages large.
+        QSize const size(sequence.pageAt(i).metadata().size());
+        if (size.isEmpty())
+        {
+            if (only_loads_images)
+            {
+                continue;
+            }
+            // A run that starts at a later filter does not know the memory for this page.
+            return 1;
+        }
+        memory_per_page = std::max(memory_per_page, static_cast<uint64_t>(memory_per_pixel * size.width() * size.height()));
+    }
+    return static_cast<int>(std::max<uint64_t>(1, std::min<uint64_t>(free_memory / memory_per_page, max_threads)));
+}
+
+// Images with the same name in different folders share one output file, and two threads must not write it at the same time.
+static bool
+hasSharedOutputFiles(ProjectPages const& pages, OutputFileNameGenerator const& file_names)
+{
+    std::set<QString> names;
+    PageSequence const sequence(pages.toPageSequence(PAGE_VIEW));
+    for (size_t i = 0; i < sequence.numPages(); ++i)
+    {
+        // Some file systems do not see a difference between upper and lower case.
+        if (!names.insert(file_names.fileNameFor(sequence.pageAt(i).id()).toLower()).second)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int
+threadCount(
+    CommandLine const& cli, ProjectPages const& pages, OutputFileNameGenerator const& file_names,
+    bool const only_loads_images, double const scaling_factor, uint64_t const free_memory)
+{
+    if (!cli.hasThreads() && QSettings().value("settings/enable_opencl", false).toBool())
+    {
+        // All pages share one graphics card, and its memory can be too small for more than one page.
         return 1;
     }
     // As in the GUI, the limit is the number of processor cores, and one thread on 32-bit builds, because the pages need much memory.
     int const max_threads = sizeof(void*) > 4 ? std::max(1, QThread::idealThreadCount()) : 1;
     QString const value = cli.threads();
-    if (value == QLatin1String("auto"))
+    if (!cli.hasThreads() || value == QLatin1String("auto"))
     {
-        return max_threads;
+        return hasSharedOutputFiles(pages, file_names) ? 1 : autoThreadCount(pages, only_loads_images, scaling_factor, free_memory, max_threads);
     }
     bool ok = false;
     int const threads = value.toInt(&ok);
@@ -577,7 +642,7 @@ threadCount(CommandLine const& cli)
     {
         throw std::runtime_error("Error: --threads needs a number of 1 or more, or auto, as in --threads=4.");
     }
-    return std::min(threads, max_threads);
+    return hasSharedOutputFiles(pages, file_names) ? 1 : std::min(threads, max_threads);
 }
 
 void
@@ -632,7 +697,8 @@ ConsoleBatch::process()
     }
 
     bool const json = cli.isJsonProgress();
-    int const threads = threadCount(cli);
+    // The buffers of the first pages stay in the process, so a later value would be too small.
+    uint64_t const free_memory = freeMemoryBytes();
 
     for (int j=startFilterIdx; j<=endFilterIdx; j++)
     {
@@ -650,6 +716,13 @@ ConsoleBatch::process()
         PageSequence page_sequence = m_ptrPages->toPageSequence(PAGE_VIEW);
         std::set<PageId> const selection = selectedPages(page_sequence);
         setupFilter(j, selection);
+
+        // The image sizes are known after the first load, and the scaling factor after the setup of the output filter.
+        int const threads = threadCount(
+            cli, *m_ptrPages, m_outFileNameGen,
+            j == m_ptrStages->fixOrientationFilterIdx(),
+            m_ptrStages->outputFilter()->getSettings()->scalingFactor(), free_memory
+        );
 
         // The JSON index is the page index in the project, so that it has the same meaning with and without --pages.
         std::vector<PageInfo> pages;
