@@ -55,7 +55,7 @@ ApplyToButton::setSelectedPageCount(int const count)
     if (to_selected_pages)
     {
         // Selected pages can be out of view, so the button shows how many pages will change.
-        setText(tr("Apply to selected (%1)").arg(count));
+        setText(tr("Selected (%1)").arg(count));
         setToolTip(tr("Apply the setting of the current page to all selected pages."));
     }
 }

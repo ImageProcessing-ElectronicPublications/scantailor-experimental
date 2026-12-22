@@ -258,7 +258,7 @@ Andrey Bergman - システム負荷調整
     <name>ApplyToButton</name>
     <message>
         <location filename="../ApplyToButton.cpp" line="58"/>
-        <source>Apply to selected (%1)</source>
+        <source>Selected (%1)</source>
         <translation type="unfinished">選択ページに適用 (%1)</translation>
     </message>
     <message>

@@ -197,7 +197,7 @@ Taxman</translation>
     <name>ApplyToButton</name>
     <message>
         <location filename="../ApplyToButton.cpp" line="58"/>
-        <source>Apply to selected (%1)</source>
+        <source>Selected (%1)</source>
         <translation type="unfinished">套用到選擇的頁面 (%1)</translation>
     </message>
     <message>

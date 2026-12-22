@@ -171,8 +171,8 @@
     <name>ApplyToButton</name>
     <message>
         <location filename="../ApplyToButton.cpp" line="58"/>
-        <source>Apply to selected (%1)</source>
-        <translation type="unfinished">Aplicar às selecionadas (%1)</translation>
+        <source>Selected (%1)</source>
+        <translation type="unfinished">Selecionadas (%1)</translation>
     </message>
     <message>
         <location filename="../ApplyToButton.cpp" line="59"/>

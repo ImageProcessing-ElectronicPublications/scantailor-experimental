@@ -256,8 +256,8 @@ Taxman</translation>
     <name>ApplyToButton</name>
     <message>
         <location filename="../ApplyToButton.cpp" line="58"/>
-        <source>Apply to selected (%1)</source>
-        <translation type="unfinished">Zastosuj do wybranych (%1)</translation>
+        <source>Selected (%1)</source>
+        <translation type="unfinished">Wybranych (%1)</translation>
     </message>
     <message>
         <location filename="../ApplyToButton.cpp" line="59"/>

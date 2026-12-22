@@ -163,7 +163,7 @@
     <name>ApplyToButton</name>
     <message>
         <location filename="../ApplyToButton.cpp" line="58"/>
-        <source>Apply to selected (%1)</source>
+        <source>Selected (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

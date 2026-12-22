@@ -199,8 +199,8 @@ Andrey Bergman - Регулировка загрузки системы.
     <name>ApplyToButton</name>
     <message>
         <location filename="../ApplyToButton.cpp" line="58"/>
-        <source>Apply to selected (%1)</source>
-        <translation type="unfinished">Применить к выбранным (%1)</translation>
+        <source>Selected (%1)</source>
+        <translation type="unfinished">Выбранные (%1)</translation>
     </message>
     <message>
         <location filename="../ApplyToButton.cpp" line="59"/>
