@@ -441,17 +441,18 @@ Task::processScaled(
         );
     }
 
-    DespeckleState const despeckle_state(
-        out_img, speckles_img, params.despeckleLevel()
-    );
-
+    DespeckleState despeckle_state;
     DespeckleVisualization despeckle_visualization;
-    if (m_lastTab == TAB_DESPECKLING)
+    if (!m_batchProcessing)
     {
-        // Because constructing DespeckleVisualization takes a noticeable
-        // amount of time, we only do it if we are sure we'll need it.
-        // Otherwise it will get constructed on demand.
-        despeckle_visualization = despeckle_state.visualize(accel_ops);
+        // Only the Despeckling tab uses this state, and a batch run does not show the tab.
+        despeckle_state = DespeckleState(out_img, speckles_img, params.despeckleLevel());
+
+        if (m_lastTab == TAB_DESPECKLING)
+        {
+            // This takes much time, so for the other tabs the program does it only when the user opens the Despeckling tab.
+            despeckle_visualization = despeckle_state.visualize(accel_ops);
+        }
     }
 
     if (!CommandLine::get().isGui())

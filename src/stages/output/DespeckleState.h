@@ -41,6 +41,8 @@ class DespeckleState
 {
     // Member-wise copying is OK.
 public:
+    DespeckleState() : m_despeckleLevel(DESPECKLE_OFF), m_despeckleFactor(0) {}
+
     DespeckleState(QImage const& output,
                    imageproc::BinaryImage const& speckles, unsigned int factor);
 
