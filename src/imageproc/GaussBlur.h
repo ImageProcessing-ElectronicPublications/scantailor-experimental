@@ -209,6 +209,68 @@ void IMAGEPROC_EXPORT calcBackwardPassInitialConditions(
 
 void IMAGEPROC_EXPORT initPaddingLayers(Grid<float>& intermediate_image);
 
+// Each pixel needs the result of the previous pixel, so only a loop over several rows can use vector instructions.
+template<int ROWS, typename DstIt, typename FloatWriter>
+void blurRows(
+    FilterParams const& p, int const width,
+    float const* const input, ptrdiff_t const input_stride, float* const buffer,
+    DstIt const output, ptrdiff_t const output_stride, FloatWriter const float_writer)
+{
+    float const a1 = p.a1;
+    float const a2 = p.a2;
+    float const a3 = p.a3;
+    float const B2 = p.B * p.B;
+
+    // Forward pass, with the values of one column of all rows next to each other.
+    float* w = buffer + 3 * ROWS;
+    for (int i = 0; i < ROWS; ++i)
+    {
+        w[i - ROWS] = w[i - 2 * ROWS] = w[i - 3 * ROWS] = input[i * input_stride] * p.A;
+    }
+    for (int x = 0; x < width; ++x)
+    {
+        // The local arrays show the compiler that the values do not overlap.
+        float column[ROWS];
+        for (int i = 0; i < ROWS; ++i)
+        {
+            column[i] = input[i * input_stride + x];
+        }
+        float val[ROWS];
+        for (int i = 0; i < ROWS; ++i)
+        {
+            val[i] = column[i] + a1 * w[i - ROWS] + a2 * w[i - 2 * ROWS] + a3 * w[i - 3 * ROWS];
+        }
+        for (int i = 0; i < ROWS; ++i)
+        {
+            w[i] = val[i];
+        }
+        w += ROWS;
+    }
+
+    // Backward pass.
+    for (int i = 0; i < ROWS; ++i)
+    {
+        w[i] = w[i + ROWS] = w[i + 2 * ROWS] = w[i - ROWS] * p.A;
+    }
+    for (int x = width - 1; x >= 0; --x)
+    {
+        w -= ROWS;
+        float val[ROWS];
+        for (int i = 0; i < ROWS; ++i)
+        {
+            val[i] = w[i] + a1 * w[i + ROWS] + a2 * w[i + 2 * ROWS] + a3 * w[i + 3 * ROWS];
+        }
+        for (int i = 0; i < ROWS; ++i)
+        {
+            w[i] = val[i];
+        }
+        for (int i = 0; i < ROWS; ++i)
+        {
+            float_writer(*(output + (i * output_stride + x)), val[i] * B2); // Re-scale by B^2.
+        }
+    }
+}
+
 } // namespace gauss_blur_impl
 
 template<typename SrcIt, typename DstIt, typename FloatReader, typename FloatWriter>
@@ -234,9 +296,7 @@ void gaussBlurGeneric(QSize const size, float const h_sigma, float const v_sigma
 
     int const width = size.width();
     int const height = size.height();
-    int const width_height_max = width > height ? width : height;
 
-    boost::scoped_array<float> const w(new float[3 + width_height_max + 3]);
     Grid<float> intermediate_image(width, height, /*padding=*/0);
     int const intermediate_stride = intermediate_image.stride();
 
@@ -304,37 +364,24 @@ void gaussBlurGeneric(QSize const size, float const h_sigma, float const v_sigma
     {
         // Horizontal pass.
         gauss_blur_impl::FilterParams const p(h_sigma);
-        float const B2 = p.B * p.B;
-        float* intermediate_line = intermediate_image.data();
-        DstIt output_line(output);
+        int const block = 8;
+        boost::scoped_array<float> const buffer(new float[static_cast<size_t>(width + 6) * block]);
+        float const* const int_data = intermediate_image.data();
 
-        for (int y = 0; y < height; ++y)
+        int y = 0;
+        for (; y + block <= height; y += block)
         {
-            // Forward pass.
-            float* p_int = intermediate_line;
-            float* p_w = &w[3];
-            p_w[-1] = p_w[-2] = p_w[-3] = intermediate_line[0] * p.A;
-            for (int x = 0; x < width; ++x)
-            {
-                *p_w = *p_int + p.a1 * p_w[-1] + p.a2 * p_w[-2] + p.a3 * p_w[-3];
-                ++p_int;
-                ++p_w;
-            }
-
-            // Backward pass.
-            //calcBackwardPassInitialConditions(p, p_w, p_int[-1]);
-            p_w[0] = p_w[1] = p_w[2] = p_w[-1] * p.A;
-            DstIt out_it = output_line + (width - 1);
-            for (int x = width - 1; x >= 0; --x)
-            {
-                --p_w;
-                *p_w = *p_w + p.a1 * p_w[1] + p.a2 * p_w[2] + p.a3 * p_w[3];
-                float_writer(*out_it, *p_w * B2); // Re-scale by B^2.
-                --out_it;
-            }
-
-            intermediate_line += intermediate_stride;
-            output_line += output_stride;
+            blurRows<block>(
+                p, width, int_data + static_cast<ptrdiff_t>(y) * intermediate_stride, intermediate_stride, buffer.get(),
+                output + static_cast<ptrdiff_t>(y) * output_stride, output_stride, float_writer
+            );
+        }
+        for (; y < height; ++y)
+        {
+            blurRows<1>(
+                p, width, int_data + static_cast<ptrdiff_t>(y) * intermediate_stride, intermediate_stride, buffer.get(),
+                output + static_cast<ptrdiff_t>(y) * output_stride, output_stride, float_writer
+            );
         }
     }
 }
