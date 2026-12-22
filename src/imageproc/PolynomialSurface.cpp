@@ -24,6 +24,7 @@
 #include <Eigen/Core>
 #include <Eigen/Cholesky>
 #include <stdexcept>
+#include <vector>
 #include <algorithm>
 #include <math.h>
 #include <stdint.h>
@@ -33,6 +34,72 @@ using namespace Eigen;
 
 namespace imageproc
 {
+
+namespace
+{
+
+int const kBlock = 4;
+
+unsigned char toPixel(float const sum)
+{
+    return static_cast<unsigned char>(qBound(0, (int)(sum * 255.0), 255));
+}
+
+// The block loop and the loop for the last pixels add the terms in the same order, so all pixels get the same rounding.
+void renderRow(
+    unsigned char* out, int const width, float const* coeffs, int const num_rows,
+    float const* powers, int const num_powers)
+{
+    int x = 0;
+    for (; x + 2 * kBlock <= width; x += 2 * kBlock)
+    {
+        float lo[kBlock];
+        float hi[kBlock];
+        for (int b = 0; b < kBlock; ++b)
+        {
+            lo[b] = 0.5f / 255.0f;
+            hi[b] = 0.5f / 255.0f;
+        }
+        float const* c = coeffs;
+        for (int i = 0; i < num_rows; ++i)
+        {
+            float const* p = powers + x;
+            for (int j = 0; j < num_powers; ++j, ++c, p += width)
+            {
+                float const cj = *c;
+                for (int b = 0; b < kBlock; ++b)
+                {
+                    lo[b] += p[b] * cj;
+                }
+                for (int b = 0; b < kBlock; ++b)
+                {
+                    hi[b] += p[kBlock + b] * cj;
+                }
+            }
+        }
+        for (int b = 0; b < kBlock; ++b)
+        {
+            out[x + b] = toPixel(lo[b]);
+            out[x + kBlock + b] = toPixel(hi[b]);
+        }
+    }
+    for (; x < width; ++x)
+    {
+        float sum = 0.5f / 255.0f;
+        float const* c = coeffs;
+        for (int i = 0; i < num_rows; ++i)
+        {
+            float const* p = powers + x;
+            for (int j = 0; j < num_powers; ++j, ++c, p += width)
+            {
+                sum += *p * *c;
+            }
+        }
+        out[x] = toPixel(sum);
+    }
+}
+
+} // anonymous namespace
 
 PolynomialSurface::PolynomialSurface(
     int const hor_degree, int const vert_degree, GrayImage const& src)
@@ -161,36 +228,23 @@ PolynomialSurface::render(QSize const& size) const
         }
     }
 
-    AlignedArray<float, 4> hor_matrix(static_cast<size_t>(num_coeffs) * width);
-    out = &hor_matrix[0];
+    int const num_powers = m_horDegree + 1;
+    std::vector<float> powers(static_cast<size_t>(num_powers) * width);
     for (int x = 0; x < width; ++x)
     {
         double const x_adjusted = x * xscale;
-        for (int i = 0; i <= m_vertDegree; ++i)
+        double pow = 1.0;
+        for (int j = 0; j < num_powers; ++j)
         {
-            double pow = 1.0;
-            for (int j = 0; j <= m_horDegree; ++j, ++out)
-            {
-                *out = static_cast<float>(pow);
-                pow *= x_adjusted;
-            }
+            powers[static_cast<size_t>(j) * width + x] = static_cast<float>(pow);
+            pow *= x_adjusted;
         }
     }
 
     float const* vert_line = &vert_matrix[0];
     for (int y = 0; y < height; ++y, line += bpl, vert_line += num_coeffs)
     {
-        float const* hor_line = &hor_matrix[0];
-        for (int x = 0; x < width; ++x, hor_line += num_coeffs)
-        {
-            float sum = 0.5f / 255.0f; // for rounding purposes.
-            for (int i = 0; i < num_coeffs; ++i)
-            {
-                sum += hor_line[i] * vert_line[i];
-            }
-            int const isum = (int)(sum * 255.0);
-            line[x] = static_cast<unsigned char>(qBound(0, isum, 255));
-        }
+        renderRow(line, width, vert_line, m_vertDegree + 1, powers.data(), num_powers);
     }
 
     return image;

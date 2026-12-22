@@ -23,6 +23,7 @@ SET(
     TestColorMixer.cpp
     TestSavGolKernel.cpp
     TestSavGolFilter.cpp
+    TestPolynomialSurface.cpp
     Utils.cpp Utils.h
 )
 SOURCE_GROUP("Sources" FILES ${sources})
