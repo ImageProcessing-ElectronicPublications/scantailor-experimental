@@ -1069,11 +1069,27 @@ MainWindow::pageContextMenuRequested(
 
     menu.addSeparator();
 
+    QMenu* select_menu = menu.addMenu(tr("Select pages"));
+    QAction* select_all = select_menu->addAction(tr("All pages"));
+    QAction* select_followers = select_menu->addAction(tr("This page and the following ones"));
+    QAction* select_every_other = select_menu->addAction(tr("Every other page"));
+    QAction* select_inverted = select_menu->addAction(tr("Invert selection"));
+    QAction* select_this = select_menu->addAction(tr("Only this page"));
+    select_inverted->setEnabled(
+        m_ptrThumbSequence->selectedItems().size() < m_ptrThumbSequence->toPageSequence().numPages()
+    );
+
+    menu.addSeparator();
+
     QAction* remove = menu.addAction(
                           QIcon(":/icons/user-trash.png"), tr("Remove from project ...")
                       );
 
     QAction* action = menu.exec(screen_pos);
+
+    // The page order can change while the menu is open, so read it only now.
+    PageSequence const pages(m_ptrThumbSequence->toPageSequence());
+
     if (action == ins_before)
     {
         showInsertFileDialog(BEFORE, page_info.imageId());
@@ -1081,6 +1097,33 @@ MainWindow::pageContextMenuRequested(
     else if (action == ins_after)
     {
         showInsertFileDialog(AFTER, page_info.imageId());
+    }
+    else if (action == select_all)
+    {
+        m_ptrThumbSequence->selectPages(pages.selectAll(), page_info.id());
+    }
+    else if (action == select_followers)
+    {
+        m_ptrThumbSequence->selectPages(pages.selectPagePlusFollowers(page_info.id()), page_info.id());
+    }
+    else if (action == select_every_other)
+    {
+        m_ptrThumbSequence->selectPages(pages.selectEveryOther(page_info.id()), page_info.id());
+    }
+    else if (action == select_inverted)
+    {
+        std::set<PageId> inverted(pages.selectAll());
+        for (PageId const& page_id : m_ptrThumbSequence->selectedItems())
+        {
+            inverted.erase(page_id);
+        }
+        m_ptrThumbSequence->selectPages(inverted, page_info.id());
+    }
+    else if (action == select_this)
+    {
+        std::set<PageId> this_page;
+        this_page.insert(page_info.id());
+        m_ptrThumbSequence->selectPages(this_page, page_info.id());
     }
     else if (action == remove)
     {

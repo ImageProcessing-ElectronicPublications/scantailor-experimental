@@ -25,6 +25,7 @@
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QAction>
+#include <QKeySequence>
 #include <QString>
 #include <QPainter>
 #include <QBrush>
@@ -123,6 +124,11 @@ ImageView::ImageView(
     QAction* remove = m_pHaveContentMenu->addAction(tr("Remove Content Box"));
     connect(create, SIGNAL(triggered(bool)), this, SLOT(createContentBox()));
     connect(remove, SIGNAL(triggered(bool)), this, SLOT(removeContentBox()));
+
+    // A shortcut works only when the action belongs to a visible widget, and the menu is hidden.
+    remove->setShortcut(QKeySequence(Qt::Key_Delete));
+    remove->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(remove);
 }
 
 ImageView::~ImageView()

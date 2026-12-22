@@ -142,6 +142,9 @@ public:
      */
     bool setSelection(PageId const& page_id);
 
+    // The leader stays when it is in the set, so that the program does not load the page again.
+    void selectPages(std::set<PageId> const& pages, PageId const& preferred_leader);
+
     /**
      * \brief Returns the current selection leader.
      *

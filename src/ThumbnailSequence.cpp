@@ -64,6 +64,7 @@
 #include <Qt>
 #include <QDebug>
 #include <algorithm>
+#include <cstdlib>
 #include <stddef.h>
 #include <assert.h>
 
@@ -152,6 +153,8 @@ public:
     void invalidateAllThumbnails();
 
     bool setSelection(PageId const& page_id);
+
+    void selectPages(std::set<PageId> const& pages, PageId const& preferred_leader);
 
     PageInfo selectionLeader() const;
 
@@ -413,6 +416,12 @@ bool
 ThumbnailSequence::setSelection(PageId const& page_id)
 {
     return m_ptrImpl->setSelection(page_id);
+}
+
+void
+ThumbnailSequence::selectPages(std::set<PageId> const& pages, PageId const& preferred_leader)
+{
+    m_ptrImpl->selectPages(pages, preferred_leader);
 }
 
 PageInfo
@@ -843,6 +852,81 @@ ThumbnailSequence::Impl::setSelection(PageId const& page_id)
     m_rOwner.emitNewSelectionLeader(id_it->pageInfo, id_it->composite, flags);
 
     return true;
+}
+
+void
+ThumbnailSequence::Impl::selectPages(
+    std::set<PageId> const& pages, PageId const& preferred_leader)
+{
+    int preferred_pos = 0;
+    BOOST_FOREACH(Item const& item, m_itemsInOrder)
+    {
+        if (item.pageId() == preferred_leader)
+        {
+            break;
+        }
+        ++preferred_pos;
+    }
+
+    // The nearest page becomes the leader, so that the view stays near the page of the user.
+    Item const* leader = 0;
+    int leader_distance = 0;
+    int pos = 0;
+    BOOST_FOREACH(Item const& item, m_itemsInOrder)
+    {
+        int const distance = std::abs(pos - preferred_pos);
+        ++pos;
+        if (pages.find(item.pageId()) == pages.end())
+        {
+            continue;
+        }
+        if (&item == m_pSelectionLeader)
+        {
+            leader = &item;
+            break;
+        }
+        if (!leader || distance < leader_distance)
+        {
+            leader = &item;
+            leader_distance = distance;
+        }
+    }
+
+    if (!leader)
+    {
+        // The main window always needs a current page, so an empty selection is not possible.
+        return;
+    }
+
+    BOOST_FOREACH(Item const& item, m_itemsInOrder)
+    {
+        bool const selected = pages.find(item.pageId()) != pages.end();
+        item.setSelected(selected);
+        if (selected)
+        {
+            moveToSelected(&item);
+        }
+        else
+        {
+            moveToUnselected(&item);
+        }
+    }
+
+    if (leader == m_pSelectionLeader)
+    {
+        return;
+    }
+
+    if (m_pSelectionLeader)
+    {
+        m_pSelectionLeader->setSelectionLeader(false);
+    }
+    m_pSelectionLeader = leader;
+    m_pSelectionLeader->setSelectionLeader(true);
+
+    m_rOwner.emitNewSelectionLeader(
+        leader->pageInfo, leader->composite, SELECTED_BY_USER | AVOID_SCROLLING_TO
+    );
 }
 
 PageInfo
