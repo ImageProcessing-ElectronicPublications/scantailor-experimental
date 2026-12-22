@@ -625,6 +625,12 @@ ConsoleBatch::process()
         m_filterPages.clear();
     }
 
+    if (endFilterIdx >= m_ptrStages->outputFilterIdx())
+    {
+        // The output task writes the automask only when the cache directory exists, and the GUI makes it at project load.
+        Utils::maybeCreateCacheDir(m_outFileNameGen.outDir());
+    }
+
     bool const json = cli.isJsonProgress();
     int const threads = threadCount(cli);
 
