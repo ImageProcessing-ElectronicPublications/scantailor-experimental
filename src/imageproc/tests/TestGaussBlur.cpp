@@ -28,6 +28,7 @@
 #include <QString>
 #include <QApplication>
 #include <boost/test/unit_test.hpp>
+#include <algorithm>
 #include <cmath>
 
 using namespace Eigen;
@@ -137,6 +138,57 @@ BOOST_AUTO_TEST_CASE(test_aligned_gaussian)
     double rmse = calcRMSE(impulse_response, analytical_response);
     // The simple initial values of the backward pass give a small error near the image edges.
     BOOST_CHECK_LT(rmse, 0.015);
+}
+
+BOOST_AUTO_TEST_CASE(test_rows_and_columns_give_same_result)
+{
+    auto const read = [](float val)
+    {
+        return val;
+    };
+    auto const write = [](float& dst, float src)
+    {
+        dst = src;
+    };
+
+    // The horizontal pass has a block loop and a loop for the last rows, so the test needs different numbers of rows.
+    for (int height = 1; height <= 18; ++height)
+    {
+        int const width = 23;
+        int const no_padding = 0;
+        Grid<float> src(width, height, no_padding);
+        Grid<float> src_transposed(height, width, no_padding);
+        for (int y = 0; y < height; ++y)
+        {
+            for (int x = 0; x < width; ++x)
+            {
+                float const val = (x * 37 + y * 91) % 256;
+                src(x, y) = val;
+                src_transposed(y, x) = val;
+            }
+        }
+
+        Grid<float> dst(width, height, no_padding);
+        Grid<float> dst_transposed(height, width, no_padding);
+        gaussBlurGeneric(
+            QSize(width, height), 5.f, 2.f, src.data(), src.stride(), read,
+            dst.data(), dst.stride(), write
+        );
+        gaussBlurGeneric(
+            QSize(height, width), 2.f, 5.f, src_transposed.data(), src_transposed.stride(), read,
+            dst_transposed.data(), dst_transposed.stride(), write
+        );
+
+        float max_diff = 0.f;
+        for (int y = 0; y < height; ++y)
+        {
+            for (int x = 0; x < width; ++x)
+            {
+                max_diff = std::max(max_diff, std::abs(dst(x, y) - dst_transposed(y, x)));
+            }
+        }
+        BOOST_CHECK_LT(max_diff, 0.05f);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(test_oriented_gaussians)
