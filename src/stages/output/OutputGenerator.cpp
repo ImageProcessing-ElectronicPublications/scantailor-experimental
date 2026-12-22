@@ -379,10 +379,13 @@ OutputGenerator::process(
         QImage maybe_smoothed;
         BinaryImage mask_bw, mask_colored, mask_kmeans;
 
-        metrics.setMetricBWorigin(grayMetricBW(GrayImage(transformed_image)));
+        // One conversion is sufficient for the metric and for the filters, because both use the same image.
+        GrayImage transformed_gray(transformed_image);
+        metrics.setMetricBWorigin(grayMetricBW(transformed_gray));
         // Color filters begin
         colored(
             transformed_image,
+            transformed_gray,
             color_options,
             orig_image,
             gray_orig_image_factory,
@@ -391,6 +394,7 @@ OutputGenerator::process(
             accel_ops,
             status,
             dbg);
+        transformed_gray = GrayImage(); // save memory
 
         coloredSignificance = GrayImage(transformed_image);
         if (render_params.needBinarization())
@@ -1380,6 +1384,7 @@ OutputGenerator::calcPolygonArea(QPolygonF const poly)
 void
 OutputGenerator::colored(
     QImage& image,
+    GrayImage const& image_gray,
     ColorGrayscaleOptions const& color_options,
     QImage const& orig_image,
     CachingFactory<imageproc::GrayImage> const& gray_orig_image_factory,
@@ -1390,7 +1395,7 @@ OutputGenerator::colored(
     DebugImages* const dbg)
 {
     // Color filters begin
-    GrayImage gout = GrayImage(image);
+    GrayImage gout = image_gray;
     if (!gout.isNull())
     {
         QPolygonF const region_orig = m_ptrImageTransform->origCropArea();
@@ -1504,7 +1509,7 @@ OutputGenerator::colored(
             gout = GrayImage(maybe_normalized);
         }
 
-        metrics.setMetricMSEfilters(grayMetricMSE(GrayImage(image),  gout));
+        metrics.setMetricMSEfilters(grayMetricMSE(image_gray, gout));
 
         if (orig_image.allGray())
         {

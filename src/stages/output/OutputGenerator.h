@@ -183,6 +183,7 @@ private:
 
     void colored(
         QImage& image,
+        imageproc::GrayImage const& image_gray,
         ColorGrayscaleOptions const& color_options,
         QImage const& orig_image,
         CachingFactory<imageproc::GrayImage> const& gray_orig_image_factory,
