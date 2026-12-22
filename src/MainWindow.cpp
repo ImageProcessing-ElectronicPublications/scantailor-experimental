@@ -289,6 +289,9 @@ MainWindow::MainWindow()
 
 MainWindow::~MainWindow()
 {
+    // Without this, the scroll bar of the view reads the thumbnails while they are being destroyed.
+    thumbView->setScene(nullptr);
+
     m_ptrInteractiveQueue->cancelAndClear();
     if (m_ptrBatchQueue.get())
     {
