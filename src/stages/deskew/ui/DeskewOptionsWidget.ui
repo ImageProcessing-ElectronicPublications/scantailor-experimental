@@ -189,7 +189,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyDistortionTypeBtn">
+         <widget class="ApplyToButton" name="applyDistortionTypeBtn">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -408,7 +408,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applySourceBtn">
+         <widget class="ApplyToButton" name="applySourceBtn">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -651,7 +651,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyDepthPerceptionBtn">
+         <widget class="ApplyToButton" name="applyDepthPerceptionBtn">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -690,6 +690,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ApplyToButton</class>
+   <extends>QToolButton</extends>
+   <header>ApplyToButton.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

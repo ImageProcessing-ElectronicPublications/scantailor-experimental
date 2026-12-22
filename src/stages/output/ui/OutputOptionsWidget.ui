@@ -454,7 +454,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyColorsFiltersButton">
+         <widget class="ApplyToButton" name="applyColorsFiltersButton">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -878,7 +878,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyColorsModeButton">
+         <widget class="ApplyToButton" name="applyColorsModeButton">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -1111,7 +1111,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyKmeansButton">
+         <widget class="ApplyToButton" name="applyKmeansButton">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -1391,7 +1391,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyDespeckleButton">
+         <widget class="ApplyToButton" name="applyDespeckleButton">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -1568,6 +1568,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ApplyToButton</class>
+   <extends>QToolButton</extends>
+   <header>ApplyToButton.h</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="../../../resources/resources.qrc"/>
  </resources>

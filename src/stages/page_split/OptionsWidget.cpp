@@ -67,8 +67,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(modeToggled(bool))
     );
     connect(
-        applyBtn, SIGNAL(clicked()),
-        this, SLOT(showApplyDialog())
+        applyBtn, SIGNAL(applyRequested(bool)),
+        this, SLOT(showApplyDialog(bool))
     );
     connect(
         autoBtn, SIGNAL(toggled(bool)),
@@ -306,7 +306,7 @@ OptionsWidget::modeToggled(bool const checked)
 }
 
 void
-OptionsWidget::showApplyDialog()
+OptionsWidget::showApplyDialog(bool const to_selected_pages)
 {
     Settings::Record const record(m_ptrSettings->getPageRecord(m_pageId.imageId()));
     Params const* params = record.params();
@@ -324,7 +324,10 @@ OptionsWidget::showApplyDialog()
         dialog, SIGNAL(accepted(std::set<PageId> const&, bool, LayoutType)),
         this, SLOT(layoutTypeSet(std::set<PageId> const&, bool, LayoutType))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void

@@ -66,7 +66,7 @@ private slots:
 
     void modeToggled(bool checked);
 
-    void showApplyDialog();
+    void showApplyDialog(bool to_selected_pages);
 
     void layoutTypeSet(
         std::set<PageId> const& pages,

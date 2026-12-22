@@ -215,6 +215,9 @@ signals:
         PageInfo const& page_info, QRectF const& thumb_rect,
         ThumbnailSequence::SelectionFlags flags);
 
+    // The set of selected pages can also change when the selection leader stays the same.
+    void selectedPagesChanged();
+
     /**
      * Emitted when a user right-clicks on a page thumbnail.
      */

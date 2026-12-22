@@ -82,6 +82,20 @@ SplitModeDialog::manualModeSelected()
     layoutTypeLabel->setPixmap(QPixmap(resource));
 }
 
+bool
+SplitModeDialog::applyToSelectedPages()
+{
+    if (m_selectedPages.size() <= 1)
+    {
+        return false;
+    }
+    selectedPagesRB->setChecked(true);
+    onSubmit();
+    // A dialog that was not visible does not always delete itself.
+    deleteLater();
+    return true;
+}
+
 void
 SplitModeDialog::onSubmit()
 {

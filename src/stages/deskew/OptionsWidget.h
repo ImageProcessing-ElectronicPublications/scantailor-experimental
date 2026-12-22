@@ -96,7 +96,7 @@ private slots:
 
     void fovSpinBoxChanged(double value);
 
-    void showApplySourceDialog();
+    void showApplySourceDialog(bool to_selected_pages);
 
     void sourceAppliedTo(std::set<PageId> const& pages);
 
@@ -116,13 +116,13 @@ private slots:
 
     void correctAngleSliderReleased();
 
-    void showApplyDistortionTypeDialog();
+    void showApplyDistortionTypeDialog(bool to_selected_pages);
 
     void distortionTypeAppliedTo(std::set<PageId> const& pages);
 
     void distortionTypeAppliedToAllPages(std::set<PageId> const& pages);
 
-    void showApplyDepthPerceptionDialog();
+    void showApplyDepthPerceptionDialog(bool to_selected_pages);
 
     void depthPerceptionAppliedTo(std::set<PageId> const& pages);
 

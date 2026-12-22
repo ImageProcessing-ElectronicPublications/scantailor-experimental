@@ -55,7 +55,7 @@ public slots:
     void manualContentBoxSet(
         ContentBox const& content_box, QSizeF const& content_size_px);
 private slots:
-    void showApplyToDialog();
+    void showApplyToDialog(bool to_selected_pages);
 
     void applySelection(std::set<PageId> const& pages);
 

@@ -41,7 +41,7 @@ OptionsWidget::OptionsWidget(
     connect(rotateLeftBtn, SIGNAL(clicked()), this, SLOT(rotateLeft()));
     connect(rotateRightBtn, SIGNAL(clicked()), this, SLOT(rotateRight()));
     connect(resetBtn, SIGNAL(clicked()), this, SLOT(resetRotation()));
-    connect(applyToBtn, SIGNAL(clicked()), this, SLOT(showApplyToDialog()));
+    connect(applyToBtn, SIGNAL(applyRequested(bool)), this, SLOT(showApplyToDialog(bool)));
 }
 
 OptionsWidget::~OptionsWidget()
@@ -96,7 +96,7 @@ OptionsWidget::resetRotation()
 }
 
 void
-OptionsWidget::showApplyToDialog()
+OptionsWidget::showApplyToDialog(bool const to_selected_pages)
 {
     ApplyDialog* dialog = new ApplyDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -110,7 +110,10 @@ OptionsWidget::showApplyToDialog()
         dialog, SIGNAL(appliedToAllPages(std::set<PageId> const&)),
         this, SLOT(appliedToAllPages(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void

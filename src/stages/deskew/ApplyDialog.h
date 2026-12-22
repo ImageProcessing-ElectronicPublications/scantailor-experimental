@@ -42,6 +42,8 @@ public:
     virtual ~ApplyDialog();
 
     void setPixmap(QPixmap const& pixmap);
+    // Returns false and does nothing when the user did not select more than one page.
+    bool applyToSelectedPages();
 signals:
     void appliedTo(std::set<PageId> const& pages);
 

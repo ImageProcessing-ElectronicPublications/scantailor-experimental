@@ -51,6 +51,7 @@ SET(
     OutOfMemoryHandler.cpp OutOfMemoryHandler.h
     CommandLine.cpp CommandLine.h
     PageSelectionAccessor.cpp PageSelectionAccessor.h
+    ApplyToButton.cpp ApplyToButton.h
     PageSelectionProvider.h
     ContentSpanFinder.cpp ContentSpanFinder.h
     ImagePixmapUnion.h

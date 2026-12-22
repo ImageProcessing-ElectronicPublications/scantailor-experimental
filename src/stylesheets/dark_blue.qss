@@ -859,3 +859,8 @@ QScrollBar:handle:horizontal
 {
     min-width: 1em;
 }
+
+ApplyToButton[popupMode="1"]
+{
+    padding-right: 1em;
+}
