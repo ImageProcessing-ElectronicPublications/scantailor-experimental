@@ -27,6 +27,7 @@
 #include <QPoint>
 #include <QSize>
 #include <QDebug>
+#include <QSignalBlocker>
 #include "OptionsWidget.h"
 #include "ApplyColorsDialog.h"
 #include "Settings.h"
@@ -309,10 +310,6 @@ OptionsWidget::OptionsWidget(
     connect(
         kmeansPanel, SIGNAL(clicked(bool)),
         this, SLOT(kmeansPanelToggled(bool))
-    );
-    connect(
-        kmeansCount, SIGNAL(valueChanged(int)),
-        this, SLOT(kmeansCountChanged(int))
     );
     connect(
         kmeansCount, SIGNAL(valueChanged(int)),
@@ -1548,7 +1545,30 @@ OptionsWidget::reloadIfNecessary()
 void
 OptionsWidget::updateColorsDisplay()
 {
-    colorModeSelector->blockSignals(true);
+    // This function only shows the stored values, so the fields must not store them again or load the page again.
+    QSignalBlocker const field_blockers[] =
+    {
+        QSignalBlocker(colorModeSelector),
+        QSignalBlocker(curveCoef),
+        QSignalBlocker(sqrCoef),
+        QSignalBlocker(normalizeCoef),
+        QSignalBlocker(thresholdMethodSelector),
+        QSignalBlocker(dimmingColoredCoef),
+        QSignalBlocker(morphologyCoef),
+        QSignalBlocker(thresholdBoundLower),
+        QSignalBlocker(thresholdBoundUpper),
+        QSignalBlocker(thresholdRadius),
+        QSignalBlocker(thresholdCoef),
+        QSignalBlocker(autoPictureCoef),
+        QSignalBlocker(kmeansCount),
+        QSignalBlocker(kmeansValueStart),
+        QSignalBlocker(kmeansSat),
+        QSignalBlocker(kmeansNorm),
+        QSignalBlocker(kmeansBG),
+        QSignalBlocker(coloredMaskCoef),
+        QSignalBlocker(kmeansColorSpaceSelector)
+    };
+    ScopedIncDec<int> const threshold_guard(m_ignoreThresholdChanges);
 
     ColorParams::ColorMode const color_mode = m_colorParams.colorMode();
     int const color_mode_idx = colorModeSelector->findData(color_mode);
@@ -1684,8 +1704,6 @@ OptionsWidget::updateColorsDisplay()
             despeckleFactor->setEnabled( false );
         }
         despeckleFactor->setValue(m_despeckleFactor);
-
-        ScopedIncDec<int> const threshold_guard(m_ignoreThresholdChanges);
     }
     else
     {
@@ -1694,8 +1712,6 @@ OptionsWidget::updateColorsDisplay()
         despecklePanelEmpty->setVisible(bw_options_visible);
         despecklePanel->setVisible(bw_options_visible);
     }
-
-    colorModeSelector->blockSignals(false);
 
     updateMetricsDisplay();
 }
