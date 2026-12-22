@@ -153,13 +153,13 @@ private slots:
 
     void alignmentButtonClicked();
 
-    void showApplyFramingsDialog();
+    void showApplyFramingsDialog(bool to_selected_pages);
 
-    void showApplyMarginsDialog();
+    void showApplyMarginsDialog(bool to_selected_pages);
 
-    void showApplyAlignmentDialog();
+    void showApplyAlignmentDialog(bool to_selected_pages);
 
-    void showApplySubScaleDialog();
+    void showApplySubScaleDialog(bool to_selected_pages);
 
     void applyFramings(std::set<PageId> const& pages);
 

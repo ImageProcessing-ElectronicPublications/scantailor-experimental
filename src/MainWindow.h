@@ -150,6 +150,8 @@ private slots:
         PageInfo const& page_info, QRectF const& thumb_rect,
         ThumbnailSequence::SelectionFlags flags);
 
+    void updateApplyToButtons();
+
     void pageContextMenuRequested(
         PageInfo const& page_info, QPoint const& screen_pos, bool selected);
 

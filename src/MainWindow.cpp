@@ -23,6 +23,7 @@
 #include "ProjectPages.h"
 #include "PageSequence.h"
 #include "PageSelectionAccessor.h"
+#include "ApplyToButton.h"
 #include "PageSelectionProvider.h"
 #include "StageSequence.h"
 #include "ThumbnailSequence.h"
@@ -190,6 +191,10 @@ MainWindow::MainWindow()
         m_ptrThumbSequence.get(),
         SIGNAL(newSelectionLeader(PageInfo const&, QRectF const&, ThumbnailSequence::SelectionFlags)),
         this, SLOT(currentPageChanged(PageInfo const&, QRectF const&, ThumbnailSequence::SelectionFlags))
+    );
+    connect(
+        m_ptrThumbSequence.get(), SIGNAL(selectedPagesChanged()),
+        this, SLOT(updateApplyToButtons())
     );
     connect(
         m_ptrThumbSequence.get(),
@@ -797,6 +802,7 @@ MainWindow::setOptionsWidget(FilterOptionsWidget* widget, Ownership const owners
         widget, SIGNAL(goToPage(PageId const&)),
         this, SLOT(goToPage(PageId const&))
     );
+    updateApplyToButtons();
 }
 
 void
@@ -1038,6 +1044,20 @@ MainWindow::currentPageChanged(
             // Start loading / processing the newly selected page.
             updateMainArea();
         }
+    }
+}
+
+void
+MainWindow::updateApplyToButtons()
+{
+    if (!m_ptrOptionsWidget || !m_ptrThumbSequence.get())
+    {
+        return;
+    }
+    int const num_selected = static_cast<int>(selectedPages().size());
+    for (ApplyToButton* const button : m_ptrOptionsWidget->findChildren<ApplyToButton*>())
+    {
+        button->setSelectedPageCount(num_selected);
     }
 }
 

@@ -36,7 +36,7 @@ OptionsWidget::OptionsWidget(
     setupUi(this);
 
     connect(autoBtn, SIGNAL(toggled(bool)), this, SLOT(modeChanged(bool)));
-    connect(applyToBtn, SIGNAL(clicked()), this, SLOT(showApplyToDialog()));
+    connect(applyToBtn, SIGNAL(applyRequested(bool)), this, SLOT(showApplyToDialog(bool)));
 }
 
 OptionsWidget::~OptionsWidget()
@@ -52,6 +52,8 @@ OptionsWidget::preUpdateUI(PageId const& page_id)
     autoBtn->setChecked(true);
     autoBtn->setEnabled(false);
     manualBtn->setEnabled(false);
+    // Until the page is ready, m_params belongs to a different page.
+    applyToBtn->setEnabled(false);
 }
 
 void
@@ -61,6 +63,7 @@ OptionsWidget::postUpdateUI(Params const& params)
     updateModeIndication(params.mode());
     autoBtn->setEnabled(true);
     manualBtn->setEnabled(true);
+    applyToBtn->setEnabled(true);
 }
 
 void
@@ -89,6 +92,7 @@ OptionsWidget::modeChanged(bool const auto_mode)
     if (auto_mode)
     {
         m_params.reset();
+        applyToBtn->setEnabled(false);
         m_ptrSettings->clearPageParams(m_pageId);
         emit reloadRequested();
     }
@@ -123,7 +127,7 @@ OptionsWidget::commitCurrentParams()
 }
 
 void
-OptionsWidget::showApplyToDialog()
+OptionsWidget::showApplyToDialog(bool const to_selected_pages)
 {
     ApplyDialog* dialog = new ApplyDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -133,18 +137,20 @@ OptionsWidget::showApplyToDialog()
         dialog, SIGNAL(applySelection(std::set<PageId> const&)),
         this, SLOT(applySelection(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
 OptionsWidget::applySelection(std::set<PageId> const& pages)
 {
-    if (pages.empty())
+    // A dialog can stay open while the page loads again, and then there are no parameters.
+    if (pages.empty() || !m_params)
     {
         return;
     }
-
-    assert(m_params);
 
     for (PageId const& page_id : pages)
     {

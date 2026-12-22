@@ -55,7 +55,7 @@ private slots:
 
     void resetRotation();
 
-    void showApplyToDialog();
+    void showApplyToDialog(bool to_selected_pages);
 
     void appliedTo(std::set<PageId> const& pages);
 

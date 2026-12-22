@@ -161,7 +161,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyFramingsBtn">
+         <widget class="ApplyToButton" name="applyFramingsBtn">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -456,7 +456,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyMarginsBtn">
+         <widget class="ApplyToButton" name="applyMarginsBtn">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -881,7 +881,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applyAlignmentBtn">
+         <widget class="ApplyToButton" name="applyAlignmentBtn">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -1047,7 +1047,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="applySubScaleBtn">
+         <widget class="ApplyToButton" name="applySubScaleBtn">
           <property name="text">
            <string>Apply to ...</string>
           </property>
@@ -1134,6 +1134,13 @@
   <tabstop>alignBottomRightBtn</tabstop>
   <tabstop>applyAlignmentBtn</tabstop>
  </tabstops>
+ <customwidgets>
+  <customwidget>
+   <class>ApplyToButton</class>
+   <extends>QToolButton</extends>
+   <header>ApplyToButton.h</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="../../../resources/resources.qrc"/>
  </resources>

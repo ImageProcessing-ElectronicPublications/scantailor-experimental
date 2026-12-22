@@ -132,8 +132,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(extraHMarginChanged(double))
     );
     connect(
-        applyFramingsBtn, SIGNAL(clicked()),
-        this, SLOT(showApplyFramingsDialog())
+        applyFramingsBtn, SIGNAL(applyRequested(bool)),
+        this, SLOT(showApplyFramingsDialog(bool))
     );
     connect(
         marginsGroupEmpty, SIGNAL(clicked(bool)),
@@ -168,8 +168,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(leftRightLinkClicked())
     );
     connect(
-        applyMarginsBtn, SIGNAL(clicked()),
-        this, SLOT(showApplyMarginsDialog())
+        applyMarginsBtn, SIGNAL(applyRequested(bool)),
+        this, SLOT(showApplyMarginsDialog(bool))
     );
     connect(
         alignmentGroupEmpty, SIGNAL(clicked(bool)),
@@ -196,8 +196,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(matchSizeAffineToggled(bool))
     );
     connect(
-        applyAlignmentBtn, SIGNAL(clicked()),
-        this, SLOT(showApplyAlignmentDialog())
+        applyAlignmentBtn, SIGNAL(applyRequested(bool)),
+        this, SLOT(showApplyAlignmentDialog(bool))
     );
     connect(
         subScaleGroupEmpty, SIGNAL(clicked(bool)),
@@ -216,8 +216,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(subScaleHeightChanged(double))
     );
     connect(
-        applySubScaleBtn, SIGNAL(clicked()),
-        this, SLOT(showApplySubScaleDialog())
+        applySubScaleBtn, SIGNAL(applyRequested(bool)),
+        this, SLOT(showApplySubScaleDialog(bool))
     );
 
     typedef AlignmentByButton::value_type KeyVal;
@@ -600,7 +600,7 @@ OptionsWidget::alignmentButtonClicked()
 }
 
 void
-OptionsWidget::showApplyFramingsDialog()
+OptionsWidget::showApplyFramingsDialog(bool const to_selected_pages)
 {
     ApplyDialog* dialog = new ApplyDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -611,11 +611,14 @@ OptionsWidget::showApplyFramingsDialog()
         dialog, SIGNAL(accepted(std::set<PageId> const&)),
         this, SLOT(applyFramings(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
-OptionsWidget::showApplyMarginsDialog()
+OptionsWidget::showApplyMarginsDialog(bool const to_selected_pages)
 {
     ApplyDialog* dialog = new ApplyDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -626,11 +629,14 @@ OptionsWidget::showApplyMarginsDialog()
         dialog, SIGNAL(accepted(std::set<PageId> const&)),
         this, SLOT(applyMargins(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
-OptionsWidget::showApplyAlignmentDialog()
+OptionsWidget::showApplyAlignmentDialog(bool const to_selected_pages)
 {
     ApplyDialog* dialog = new ApplyDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -641,11 +647,14 @@ OptionsWidget::showApplyAlignmentDialog()
         dialog, SIGNAL(accepted(std::set<PageId> const&)),
         this, SLOT(applyAlignment(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
-OptionsWidget::showApplySubScaleDialog()
+OptionsWidget::showApplySubScaleDialog(bool const to_selected_pages)
 {
     ApplyDialog* dialog = new ApplyDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -656,7 +665,10 @@ OptionsWidget::showApplySubScaleDialog()
         dialog, SIGNAL(accepted(std::set<PageId> const&)),
         this, SLOT(applySubScale(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void

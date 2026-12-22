@@ -212,8 +212,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(whiteMarginsToggled(bool))
     );
     connect(
-        applyColorsFiltersButton, SIGNAL(clicked()),
-        this, SLOT(applyColorsFiltersButtonClicked())
+        applyColorsFiltersButton, SIGNAL(applyRequested(bool)),
+        this, SLOT(applyColorsFiltersButtonClicked(bool))
     );
     connect(
         modePanelEmpty, SIGNAL(clicked(bool)),
@@ -300,8 +300,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(pictureToDots8Toggled(bool))
     );
     connect(
-        applyColorsModeButton, SIGNAL(clicked()),
-        this, SLOT(applyColorsModeButtonClicked())
+        applyColorsModeButton, SIGNAL(applyRequested(bool)),
+        this, SLOT(applyColorsModeButtonClicked(bool))
     );
     connect(
         kmeansPanelEmpty, SIGNAL(clicked(bool)),
@@ -348,8 +348,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(kmeansFindWhiteToggled(bool))
     );
     connect(
-        applyKmeansButton, SIGNAL(clicked()),
-        this, SLOT(applyKmeansButtonClicked())
+        applyKmeansButton, SIGNAL(applyRequested(bool)),
+        this, SLOT(applyKmeansButtonClicked(bool))
     );
     connect(
         despecklePanelEmpty, SIGNAL(clicked(bool)),
@@ -399,8 +399,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(despeckleFactorChanged(int))
     );
     connect(
-        applyDespeckleButton, SIGNAL(clicked()),
-        this, SLOT(applyDespeckleButtonClicked())
+        applyDespeckleButton, SIGNAL(applyRequested(bool)),
+        this, SLOT(applyDespeckleButtonClicked(bool))
     );
     connect(
         metricsPanelEmpty, SIGNAL(clicked(bool)),
@@ -837,7 +837,7 @@ OptionsWidget::whiteMarginsToggled(bool const checked)
 }
 
 void
-OptionsWidget::applyColorsFiltersButtonClicked()
+OptionsWidget::applyColorsFiltersButtonClicked(bool const to_selected_pages)
 {
     ApplyColorsDialog* dialog = new ApplyColorsDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -847,7 +847,10 @@ OptionsWidget::applyColorsFiltersButtonClicked()
         dialog, SIGNAL(accepted(std::set<PageId> const&)),
         this, SLOT(applyColorsFiltersConfirmed(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
@@ -1217,7 +1220,7 @@ OptionsWidget::pictureToDots8Toggled(bool const checked)
 }
 
 void
-OptionsWidget::applyColorsModeButtonClicked()
+OptionsWidget::applyColorsModeButtonClicked(bool const to_selected_pages)
 {
     ApplyColorsDialog* dialog = new ApplyColorsDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -1227,7 +1230,10 @@ OptionsWidget::applyColorsModeButtonClicked()
         dialog, SIGNAL(accepted(std::set<PageId> const&)),
         this, SLOT(applyColorsModeConfirmed(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
@@ -1359,7 +1365,7 @@ OptionsWidget::kmeansFindWhiteToggled(bool const checked)
 }
 
 void
-OptionsWidget::applyKmeansButtonClicked()
+OptionsWidget::applyKmeansButtonClicked(bool const to_selected_pages)
 {
     ApplyColorsDialog* dialog = new ApplyColorsDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -1369,7 +1375,10 @@ OptionsWidget::applyKmeansButtonClicked()
         dialog, SIGNAL(accepted(std::set<PageId> const&)),
         this, SLOT(applyKmeansConfirmed(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
@@ -1462,7 +1471,7 @@ OptionsWidget::updateDespeckling()
 }
 
 void
-OptionsWidget::applyDespeckleButtonClicked()
+OptionsWidget::applyDespeckleButtonClicked(bool const to_selected_pages)
 {
     ApplyColorsDialog* dialog = new ApplyColorsDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -1473,7 +1482,10 @@ OptionsWidget::applyDespeckleButtonClicked()
         dialog, SIGNAL(accepted(std::set<PageId> const&)),
         this, SLOT(applyDespeckleConfirmed(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void

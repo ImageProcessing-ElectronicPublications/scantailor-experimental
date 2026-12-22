@@ -85,7 +85,7 @@ private slots:
 
     void whiteMarginsToggled(bool checked);
 
-    void applyColorsFiltersButtonClicked();
+    void applyColorsFiltersButtonClicked(bool to_selected_pages);
 
     void applyColorsFiltersConfirmed(std::set<PageId> const& pages);
 
@@ -127,7 +127,7 @@ private slots:
 
     void pictureToDots8Toggled(bool checked);
 
-    void applyColorsModeButtonClicked();
+    void applyColorsModeButtonClicked(bool to_selected_pages);
 
     void applyColorsModeConfirmed(std::set<PageId> const& pages);
 
@@ -151,7 +151,7 @@ private slots:
 
     void kmeansFindWhiteToggled(bool checked);
 
-    void applyKmeansButtonClicked();
+    void applyKmeansButtonClicked(bool to_selected_pages);
 
     void applyKmeansConfirmed(std::set<PageId> const& pages);
 
@@ -159,7 +159,7 @@ private slots:
 
     void despeckleFactorChanged(int value);
 
-    void applyDespeckleButtonClicked();
+    void applyDespeckleButtonClicked(bool to_selected_pages);
 
     void applyDespeckleConfirmed(std::set<PageId> const& pages);
 

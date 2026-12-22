@@ -60,6 +60,20 @@ ApplyDialog::~ApplyDialog()
 {
 }
 
+bool
+ApplyDialog::applyToSelectedPages()
+{
+    if (m_selectedPages.size() <= 1)
+    {
+        return false;
+    }
+    selectedPagesRB->setChecked(true);
+    onSubmit();
+    // A dialog that was not visible does not always delete itself.
+    deleteLater();
+    return true;
+}
+
 void
 ApplyDialog::onSubmit()
 {

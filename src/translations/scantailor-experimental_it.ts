@@ -199,6 +199,19 @@ Taxman</translation>
     </message>
 </context>
 <context>
+    <name>ApplyToButton</name>
+    <message>
+        <location filename="../ApplyToButton.cpp" line="58"/>
+        <source>Apply to selected (%1)</source>
+        <translation type="unfinished">Applica alle selezionate (%1)</translation>
+    </message>
+    <message>
+        <location filename="../ApplyToButton.cpp" line="59"/>
+        <source>Apply the setting of the current page to all selected pages.</source>
+        <translation type="unfinished">Applica l&apos;impostazione della pagina corrente a tutte le pagine selezionate.</translation>
+    </message>
+</context>
+<context>
     <name>BatchProcessingLowerPanel</name>
     <message>
         <location filename="../ui/BatchProcessingLowerPanel.ui" line="14"/>

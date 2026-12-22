@@ -44,6 +44,8 @@ public:
                 PageSelectionAccessor const& page_selection_accessor);
 
     virtual ~ApplyDialog();
+    // Returns false and does nothing when the user did not select more than one page.
+    bool applyToSelectedPages();
 signals:
     void applySelection(std::set<PageId> const& pages);
 private slots:

@@ -45,6 +45,8 @@ public:
                     bool auto_detected_layout_type_valid);
 
     virtual ~SplitModeDialog();
+    // Returns false and does nothing when the user did not select more than one page.
+    bool applyToSelectedPages();
 signals:
     void accepted(std::set<PageId> const& pages,
                   bool all_pages, LayoutType layout_type);

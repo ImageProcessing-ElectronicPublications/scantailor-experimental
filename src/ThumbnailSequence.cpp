@@ -422,6 +422,7 @@ void
 ThumbnailSequence::selectPages(std::set<PageId> const& pages, PageId const& preferred_leader)
 {
     m_ptrImpl->selectPages(pages, preferred_leader);
+    emit selectedPagesChanged();
 }
 
 PageInfo
@@ -466,6 +467,7 @@ void
 ThumbnailSequence::removePages(std::set<PageId> const& pages)
 {
     m_ptrImpl->removePages(pages);
+    emit selectedPagesChanged();
 }
 
 QRectF
@@ -495,6 +497,7 @@ ThumbnailSequence::emitNewSelectionLeader(
         composite->mapToScene(composite->boundingRect()).boundingRect()
     );
     emit newSelectionLeader(page_info, thumb_rect, flags);
+    emit selectedPagesChanged();
 }
 
 
@@ -1317,6 +1320,7 @@ ThumbnailSequence::Impl::selectItemWithControl(ItemsById::iterator const& id_it)
     if (m_pSelectionLeader != &*id_it)
     {
         // The selection leader remains the same - we are done.
+        emit m_rOwner.selectedPagesChanged();
         return;
     }
 

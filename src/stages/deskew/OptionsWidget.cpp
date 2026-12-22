@@ -89,8 +89,8 @@ OptionsWidget::OptionsWidget(
         this, SLOT(fovSpinBoxChanged(double))
     );
     connect(
-        ui.applySourceBtn, SIGNAL(clicked()),
-        SLOT(showApplySourceDialog())
+        ui.applySourceBtn, SIGNAL(applyRequested(bool)),
+        SLOT(showApplySourceDialog(bool))
     );
     connect(
         ui.rotationPanelEmpty, SIGNAL(clicked(bool)),
@@ -157,8 +157,8 @@ OptionsWidget::OptionsWidget(
         SLOT(correctAngleSliderReleased())
     );
     connect(
-        ui.applyDepthPerceptionBtn, SIGNAL(clicked()),
-        SLOT(showApplyDepthPerceptionDialog())
+        ui.applyDepthPerceptionBtn, SIGNAL(applyRequested(bool)),
+        SLOT(showApplyDepthPerceptionDialog(bool))
     );
 
     // Distortion type UI.
@@ -179,8 +179,8 @@ OptionsWidget::OptionsWidget(
         SLOT(warpDistortionToggled(bool))
     );
     connect(
-        ui.applyDistortionTypeBtn, SIGNAL(clicked()),
-        this, SLOT(showApplyDistortionTypeDialog())
+        ui.applyDistortionTypeBtn, SIGNAL(applyRequested(bool)),
+        this, SLOT(showApplyDistortionTypeDialog(bool))
     );
 
     // Auto / Manual mode.
@@ -251,7 +251,7 @@ OptionsWidget::correctionPanelToggled(bool const checked)
 }
 
 void
-OptionsWidget::showApplyDistortionTypeDialog()
+OptionsWidget::showApplyDistortionTypeDialog(bool const to_selected_pages)
 {
     QAbstractButton* btn = m_distortionTypeButtons[m_pageParams.distortionType().get()];
     QPixmap pixmap = btn->icon().pixmap(btn->iconSize(), QIcon::Active, QIcon::On);
@@ -271,7 +271,10 @@ OptionsWidget::showApplyDistortionTypeDialog()
         dialog, SIGNAL(appliedToAllPages(std::set<PageId> const&)),
         this, SLOT(distortionTypeAppliedToAllPages(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
@@ -304,7 +307,7 @@ OptionsWidget::distortionTypeAppliedToAllPages(std::set<PageId> const& pages)
 }
 
 void
-OptionsWidget::showApplyDepthPerceptionDialog()
+OptionsWidget::showApplyDepthPerceptionDialog(bool const to_selected_pages)
 {
     ApplyDialog* dialog = new ApplyDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -320,7 +323,10 @@ OptionsWidget::showApplyDepthPerceptionDialog()
         dialog, SIGNAL(appliedToAllPages(std::set<PageId> const&)),
         this, SLOT(depthPerceptionAppliedToAllPages(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
@@ -549,7 +555,7 @@ OptionsWidget::fovSpinBoxChanged(double const value)
 }
 
 void
-OptionsWidget::showApplySourceDialog()
+OptionsWidget::showApplySourceDialog(bool const to_selected_pages)
 {
     ApplyDialog* dialog = new ApplyDialog(
         this, m_pageId, m_pageSelectionAccessor
@@ -565,7 +571,10 @@ OptionsWidget::showApplySourceDialog()
         dialog, SIGNAL(appliedToAllPages(std::set<PageId> const&)),
         this, SLOT(sourceAppliedTo(std::set<PageId> const&))
     );
-    dialog->show();
+    if (!to_selected_pages || !dialog->applyToSelectedPages())
+    {
+        dialog->show();
+    }
 }
 
 void
