@@ -59,7 +59,7 @@ public:
         return m_lastTab;
     }
 signals:
-    void despeckleLevelChanged(int factor, bool* handled);
+    void despeckleLevelChanged(double factor, bool* handled);
 public slots:
     void tabChanged(ImageViewTab tab);
 private slots:
@@ -169,6 +169,8 @@ private:
     void despeckleLevelSelected(DespeckleLevel level);
 
     void scaleChanged(double scale);
+
+    void updateDespeckling();
 
     void reloadIfNecessary();
 

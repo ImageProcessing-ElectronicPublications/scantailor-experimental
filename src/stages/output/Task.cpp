@@ -349,12 +349,6 @@ Task::processScaled(
         ColorParams color_params(params.colorParams());
         color_params.setMetricsOptions(generator.metrics);
         m_ptrSettings->setColorParams(m_pageId, color_params);
-        OptionsWidget* const opt_widget = m_ptrFilter->optionsWidget();
-        // The CLI has no options widget, so only the GUI updates it.
-        if (opt_widget)
-        {
-            opt_widget->preUpdateUI(m_pageId);
-        }
 
         if (write_speckles_file && speckles_img.isNull())
         {
@@ -446,7 +440,7 @@ Task::processScaled(
     if (!m_batchProcessing)
     {
         // Only the Despeckling tab uses this state, and a batch run does not show the tab.
-        despeckle_state = DespeckleState(out_img, speckles_img, params.despeckleLevel());
+        despeckle_state = DespeckleState(out_img, speckles_img, params.despeckleFactor());
 
         if (m_lastTab == TAB_DESPECKLING)
         {
