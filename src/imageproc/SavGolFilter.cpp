@@ -39,6 +39,56 @@ int calcNumTerms(int const hor_degree, int const vert_degree)
     return (hor_degree + 1) * (vert_degree + 1);
 }
 
+// Two fixed blocks of 8 let GCC at -O2 keep the sums in four registers.
+int const kHalfBlock = 8;
+
+// Each output adds its terms in the same order as a serial loop, so the result does not change.
+template<typename T>
+void weightedSums(
+    float* out, int n, T const* src, ptrdiff_t step,
+    float const* k, int nk, float init)
+{
+    int i = 0;
+    for (; i + 2 * kHalfBlock <= n; i += 2 * kHalfBlock)
+    {
+        float lo[kHalfBlock];
+        float hi[kHalfBlock];
+        for (int b = 0; b < kHalfBlock; ++b)
+        {
+            lo[b] = init;
+            hi[b] = init;
+        }
+        T const* p = src + i;
+        for (int j = 0; j < nk; ++j, p += step)
+        {
+            float const kj = k[j];
+            for (int b = 0; b < kHalfBlock; ++b)
+            {
+                lo[b] += p[b] * kj;
+            }
+            for (int b = 0; b < kHalfBlock; ++b)
+            {
+                hi[b] += p[kHalfBlock + b] * kj;
+            }
+        }
+        for (int b = 0; b < kHalfBlock; ++b)
+        {
+            out[i + b] = lo[b];
+            out[i + kHalfBlock + b] = hi[b];
+        }
+    }
+    for (; i < n; ++i)
+    {
+        float sum = init;
+        T const* p = src + i;
+        for (int j = 0; j < nk; ++j, p += step)
+        {
+            sum += p[0] * k[j];
+        }
+        out[i] = sum;
+    }
+}
+
 } // anonymous namespace
 
 GrayImage savGolFilter(
@@ -145,16 +195,7 @@ GrayImage savGolFilter(
             line_buffer.data() + k_left + width
         );
 
-        for (int x = 0; x < width; ++x)
-        {
-            float sum = 0.0f;
-            float const* src = line_buffer.data() + x;
-            for (int i = 0; i < kw; ++i)
-            {
-                sum += src[i] * hor_kernel[i];
-            }
-            temp_line[x] = sum;
-        }
+        weightedSums(temp_line, width, line_buffer.data(), 1, hor_kernel.data(), kw, 0.0f);
 
         temp_line += temp_stride;
         src_line += src_stride;
@@ -188,21 +229,8 @@ GrayImage savGolFilter(
     uint8_t* p_dst = dst_data;
     for (int y = 0; y < height; ++y)
     {
-        for (int x = 0; x < width; ++x)
-        {
-            sum_line[x] = 0.5f; // The 0.5 makes the cast round to the nearest value.
-        }
-
-        float const* p_tmp1 = p_tmp;
-        for (int i = 0; i < kh; ++i)
-        {
-            float const k = vert_kernel[i];
-            for (int x = 0; x < width; ++x)
-            {
-                sum_line[x] += p_tmp1[x] * k;
-            }
-            p_tmp1 += temp_stride;
-        }
+        // The 0.5 makes the cast round to the nearest value.
+        weightedSums(sum_line.data(), width, p_tmp, temp_stride, vert_kernel.data(), kh, 0.5f);
 
         for (int x = 0; x < width; ++x)
         {

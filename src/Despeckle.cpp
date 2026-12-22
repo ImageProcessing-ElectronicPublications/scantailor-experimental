@@ -750,6 +750,13 @@ void voronoiDistances(
             uint32_t const label = cmap_data[offset];
             assert(label != 0);
 
+            // Most pixels are not on a border, so one test skips them before the loop reads the distances.
+            uint32_t const* const cell = cmap_data + offset;
+            if (((cell[offsets[0]] ^ label) | (cell[-1] ^ label) | (cell[1] ^ label) | (cell[offsets[3]] ^ label)) == 0)
+            {
+                continue;
+            }
+
             int const x1 = x + distance_data[offset].vec.x;
             int const y1 = y + distance_data[offset].vec.y;
 
