@@ -255,6 +255,23 @@ inline uint8_t darkest(uint8_t lhs, uint8_t rhs)
     return lhs < rhs ? lhs : rhs;
 }
 
+// The compiler can inline a function object in the generic fill, but it calls a function pointer for each pixel.
+struct Darkest
+{
+    uint8_t operator()(uint8_t lhs, uint8_t rhs) const
+    {
+        return darkest(lhs, rhs);
+    }
+};
+
+struct Lightest
+{
+    uint8_t operator()(uint8_t lhs, uint8_t rhs) const
+    {
+        return lightest(lhs, rhs);
+    }
+};
+
 void seedFillGrayHorLine(uint8_t* seed, uint8_t const* mask, int const line_len)
 {
     assert(line_len > 0);
@@ -569,7 +586,7 @@ void seedFillGrayInPlace(
     }
 
     seedFillGenericInPlace(
-        &darkest, &lightest, connectivity,
+        Darkest(), Lightest(), connectivity,
         seed.data(), seed.stride(), seed.size(),
         mask.data(), mask.stride()
     );
