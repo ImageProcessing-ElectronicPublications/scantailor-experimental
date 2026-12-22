@@ -869,17 +869,11 @@ ConsoleBatch::renderPreviews(QString const& directory, int const max_size)
     }
 
     int failures = 0;
-    ImageId loaded_image_id;
-    QImage image;
-    PageSequence const pages = m_ptrPages->toPageSequence(PAGE_VIEW);
-    std::set<PageId> const selection = selectedPages(pages);
-    for (unsigned i = 0; i < pages.numPages(); i++)
+    std::mutex mutex;
+    auto const render_page = [&](PageInfo const& page, QImage& image)
     {
-        PageInfo const page = pages.pageAt(i);
-        if (selection.count(page.id()) == 0)
-        {
-            continue;
-        }
+        // The cache tasks, the file names and the messages use data that all pages share.
+        std::unique_lock<std::mutex> lock(mutex);
         QString const file_name(
             QFileInfo(m_outFileNameGen.fileNameFor(page.id())).completeBaseName() + ".png"
         );
@@ -890,27 +884,30 @@ ConsoleBatch::renderPreviews(QString const& directory, int const max_size)
         {
             std::cerr << "Note: no preview for " << file_name.toLocal8Bit().constData()
                       << ", because filters 1-4 are not complete for this page." << std::endl;
-            continue;
+            return;
         }
 
         // The two pages of a split image use the same image, thus load it one time only.
-        if (!(loaded_image_id == page.imageId()))
+        lock.unlock();
+        if (image.isNull())
         {
             image = ImageLoader::load(page.imageId());
-            loaded_image_id = page.imageId();
         }
         if (image.isNull())
         {
+            lock.lock();
             std::cerr << "Unable to load " << page.imageId().filePath().toLocal8Bit().constData() << std::endl;
             ++failures;
-            continue;
+            return;
         }
 
         QImage const preview(
             renderPreview(image, collector.xform(), collector.contentBox(), max_size, accel_ops)
         );
         QString const path(dir.filePath(file_name));
-        if (!preview.save(path, "PNG"))
+        bool const saved = preview.save(path, "PNG");
+        lock.lock();
+        if (!saved)
         {
             std::cerr << "Unable to write " << path.toLocal8Bit().constData() << std::endl;
             ++failures;
@@ -919,7 +916,35 @@ ConsoleBatch::renderPreviews(QString const& directory, int const max_size)
         {
             std::cout << "Preview: " << path.toLocal8Bit().constData() << "\n";
         }
+    };
+
+    // The two pages of a split image stay in one thread, so that they can use one loaded image.
+    std::vector<std::vector<PageInfo> > images;
+    PageSequence const pages = m_ptrPages->toPageSequence(PAGE_VIEW);
+    std::set<PageId> const selection = selectedPages(pages);
+    for (unsigned i = 0; i < pages.numPages(); i++)
+    {
+        PageInfo const page = pages.pageAt(i);
+        if (selection.count(page.id()) == 0)
+        {
+            continue;
+        }
+        if (images.empty() || !(images.back().front().imageId() == page.imageId()))
+        {
+            images.emplace_back();
+        }
+        images.back().push_back(page);
     }
+    // A preview is not larger than the scan, so the scaling factor of the output does not matter here.
+    int const threads = threadCount(cli, *m_ptrPages, m_outFileNameGen, false, 1.0, freeMemoryBytes());
+    runPages(int(images.size()), threads, [&](int const index)
+    {
+        QImage image;
+        for (PageInfo const& page : images[index])
+        {
+            render_page(page, image);
+        }
+    });
 
     return failures;
 }
