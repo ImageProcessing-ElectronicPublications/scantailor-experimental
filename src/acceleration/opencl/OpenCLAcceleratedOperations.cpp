@@ -37,9 +37,59 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include <mutex>
+#include <exception>
 
 namespace opencl
 {
+
+namespace
+{
+
+// The Intel driver on Windows can hang in clReleaseMemObject() while the GPU runs the commands of a different thread.
+class DeviceLock
+{
+    DECLARE_NON_COPYABLE(DeviceLock)
+public:
+    DeviceLock(cl::CommandQueue const& queue, cl::Device const& device)
+        :	m_queue(queue)
+        ,	m_numExceptions(std::uncaught_exceptions())
+    {
+#ifdef _WIN32
+        if (isDodgyDevice(device))
+        {
+            // All instances share the mutex, because the settings dialog can make a new instance while tasks use the old one.
+            static std::mutex mutex;
+            m_lock = std::unique_lock<std::mutex>(mutex);
+        }
+#else
+        // The Linux driver for the same GPU does not hang, so the operations can run in parallel there.
+        Q_UNUSED(device);
+#endif
+    }
+
+    ~DeviceLock()
+    {
+        if (m_lock && std::uncaught_exceptions() > m_numExceptions)
+        {
+            try
+            {
+                // After an error, the GPU can still run commands of this thread, so wait before the next thread starts.
+                m_queue.finish();
+            }
+            catch (cl::Error const& e)
+            {
+                qDebug() << "OpenCL error: " << e.err() << " in " << e.what();
+            }
+        }
+    }
+private:
+    cl::CommandQueue const& m_queue;
+    int m_numExceptions;
+    std::unique_lock<std::mutex> m_lock;
+};
+
+} // anonymous namespace
 
 /**
  * @note This constructor reports problems by throwing an exception.
@@ -137,6 +187,8 @@ OpenCLAcceleratedOperations::gaussBlurUnguarded(
         return Grid<float>();
     }
 
+    DeviceLock const lock(m_commandQueue, m_devices.front());
+
     std::vector<cl::Event> events;
     cl::Event evt;
 
@@ -193,6 +245,8 @@ OpenCLAcceleratedOperations::anisotropicGaussBlurUnguarded(
         // OpenCL doesn't like zero-size buffers.
         return Grid<float>();
     }
+
+    DeviceLock const lock(m_commandQueue, m_devices.front());
 
     std::vector<cl::Event> events;
     cl::Event evt;
@@ -251,6 +305,8 @@ std::pair<Grid<float>, Grid<uint8_t>>
         // OpenCL doesn't like zero-size buffers.
         return std::make_pair(Grid<float>(), Grid<uint8_t>());
     }
+
+    DeviceLock const lock(m_commandQueue, m_devices.front());
 
     std::vector<cl::Event> events;
     cl::Event evt;
@@ -325,6 +381,7 @@ OpenCLAcceleratedOperations::dewarpUnguarded(
     float min_density, float max_density,
     QSizeF const& min_mapping_area) const
 {
+    DeviceLock const lock(m_commandQueue, m_devices.front());
     return opencl::dewarp(
                m_commandQueue, m_program, src, dst_size,
                distortion_model, model_domain, background_color,
@@ -363,6 +420,7 @@ OpenCLAcceleratedOperations::affineTransformUnguarded(
     QRect const& dst_rect, imageproc::OutsidePixels const& outside_pixels,
     QSizeF const& min_mapping_area) const
 {
+    DeviceLock const lock(m_commandQueue, m_devices.front());
     return opencl::affineTransform(
                m_commandQueue, m_program, src, xform, dst_rect, outside_pixels, min_mapping_area
            );
@@ -391,6 +449,7 @@ imageproc::GrayImage
 OpenCLAcceleratedOperations::renderPolynomialSurfaceUnguarded(
     imageproc::PolynomialSurface const& surface, int width, int height)
 {
+    DeviceLock const lock(m_commandQueue, m_devices.front());
     return opencl::renderPolynomialSurface(
                m_commandQueue, m_program, width, height, surface.coeffs()
            );
@@ -429,6 +488,7 @@ OpenCLAcceleratedOperations::savGolFilterUnguarded(
         return m_ptrFallback->savGolFilter(src, window_size, hor_degree, vert_degree);
     }
 
+    DeviceLock const lock(m_commandQueue, m_devices.front());
     return opencl::savGolFilter(
                m_commandQueue, m_program, src, window_size, hor_degree, vert_degree
            );
@@ -476,6 +536,8 @@ OpenCLAcceleratedOperations::hitMissReplaceInPlaceUnguarded(
     {
         return m_ptrFallback->hitMissReplaceInPlace(img, img_surroundings, patterns);
     }
+
+    DeviceLock const lock(m_commandQueue, m_devices.front());
 
     std::vector<cl::Event> deps;
     cl::Event evt;
