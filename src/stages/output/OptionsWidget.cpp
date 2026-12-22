@@ -428,7 +428,7 @@ bool OptionsWidget::disconnectAll(void)
     bool result = true;
 
     if(!FilterOptionsWidget::disconnectAll()) result = false;
-    if(!disconnect(this, SIGNAL(OptionsWidget::despeckleLevelChanged(double, bool*)), 0, 0)) result = false;
+    if(!disconnect(this, SIGNAL(despeckleLevelChanged(double, bool*)), 0, 0)) result = false;
 
     return result;
 }
@@ -1409,7 +1409,6 @@ OptionsWidget::despeckleLevelSelected(DespeckleLevel const level)
         return;
     }
 
-    double despeckle_factor_bak = m_despeckleFactor;
     if (level == DESPECKLE_CUSTOM)
     {
         despeckleFactor->setEnabled( true );
@@ -1420,32 +1419,49 @@ OptionsWidget::despeckleLevelSelected(DespeckleLevel const level)
         despeckleFactor->setEnabled( false );
     }
     m_despeckleLevel = level;
-    if (m_despeckleFactor != despeckle_factor_bak)
     {
+        ScopedIncDec<int> const despeckle_guard(m_ignoreDespeckleLevelChanges);
         despeckleFactor->setValue(m_despeckleFactor);
     }
 
     m_ptrSettings->setDespeckleLevel(m_pageId, level);
-    m_ptrSettings->setDespeckleFactor(m_pageId, m_despeckleFactor);
-    emit invalidateThumbnail(m_pageId);
-    emit reloadRequested();
+    updateDespeckling();
 }
 
 void
 OptionsWidget::despeckleFactorChanged(int value)
 {
+    if (m_ignoreDespeckleLevelChanges)
+    {
+        return;
+    }
+
     m_despeckleFactor = value;
+    updateDespeckling();
+}
+
+void
+OptionsWidget::updateDespeckling()
+{
     m_ptrSettings->setDespeckleFactor(m_pageId, m_despeckleFactor);
 
-    bool handled = false;
-    emit despeckleLevelChanged(m_despeckleFactor, &handled);
+    // These options change black pixels after the despeckle step, so a preview from the output image would be wrong.
+    bool const mixed_mode = m_colorParams.colorMode() == ColorParams::MIXED;
+    bool const preview_possible = m_colorParams.blackKmeansOptions().kmeansCount() == 0
+                                  && !(mixed_mode && m_colorParams.blackWhiteOptions().pictureToDots8());
 
-    if (handled)
+    bool handled = false;
+    if (preview_possible)
     {
-        // This means we are on the "Despeckling" tab.
-        emit invalidateThumbnail(m_pageId);
+        emit despeckleLevelChanged(m_despeckleFactor, &handled);
     }
-    emit reloadRequested();
+
+    emit invalidateThumbnail(m_pageId);
+    if (!handled)
+    {
+        // The "Despeckling" tab is not open, or it cannot show a preview.
+        emit reloadRequested();
+    }
 }
 
 void
@@ -1495,6 +1511,7 @@ OptionsWidget::reloadIfNecessary()
     ZoneSet saved_fill_zones;
     dewarping::DistortionModel saved_distortion_model;
     DespeckleLevel saved_despeckle_level = DESPECKLE_CAUTIOUS;
+    int saved_despeckle_factor = despeckleLevelToFactor(DESPECKLE_CAUTIOUS);
 
     std::unique_ptr<OutputParams> output_params(m_ptrSettings->getOutputParams(m_pageId));
     if (output_params.get())
@@ -1502,6 +1519,7 @@ OptionsWidget::reloadIfNecessary()
         saved_picture_zones = output_params->pictureZones();
         saved_fill_zones = output_params->fillZones();
         saved_despeckle_level = output_params->outputImageParams().despeckleLevel();
+        saved_despeckle_factor = output_params->outputImageParams().despeckleFactor();
     }
 
     if (!PictureZoneComparator::equal(saved_picture_zones, m_ptrSettings->pictureZonesForPage(m_pageId)))
@@ -1517,7 +1535,10 @@ OptionsWidget::reloadIfNecessary()
 
     Params const params(m_ptrSettings->getParams(m_pageId));
 
-    if (saved_despeckle_level != params.despeckleLevel())
+    // The output of a color page does not use the despeckle settings, so a reload cannot store the new values.
+    bool const uses_despeckling = params.colorParams().colorMode() != ColorParams::COLOR_GRAYSCALE;
+    if (uses_despeckling && (saved_despeckle_level != params.despeckleLevel()
+                             || saved_despeckle_factor != params.despeckleFactor()))
     {
         emit reloadRequested();
         return;

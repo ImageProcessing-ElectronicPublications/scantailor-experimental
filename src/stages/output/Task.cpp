@@ -440,7 +440,7 @@ Task::processScaled(
     if (!m_batchProcessing)
     {
         // Only the Despeckling tab uses this state, and a batch run does not show the tab.
-        despeckle_state = DespeckleState(out_img, speckles_img, params.despeckleLevel());
+        despeckle_state = DespeckleState(out_img, speckles_img, params.despeckleFactor());
 
         if (m_lastTab == TAB_DESPECKLING)
         {

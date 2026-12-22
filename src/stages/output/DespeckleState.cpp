@@ -62,7 +62,7 @@ DespeckleState::redespeckle(
 
     new_state.m_despeckleFactor = factor;
 
-    if (factor > 0)
+    if (factor == 0)
     {
         // Null speckles image is equivalent to a white one.
         new_state.m_speckles.release();
