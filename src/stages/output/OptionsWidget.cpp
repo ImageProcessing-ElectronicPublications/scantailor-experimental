@@ -450,6 +450,9 @@ OptionsWidget::preUpdateUI(PageId const& page_id)
 void
 OptionsWidget::postUpdateUI(QSize const& output_size)
 {
+    // The output task stores new metrics, and an old copy here would overwrite them at the next change.
+    m_colorParams.setMetricsOptions(m_ptrSettings->getParams(m_pageId).getMetricsOptions());
+
     m_thisPageOutputSize = output_size;
     updateScaleDisplay();
     updateMetricsDisplay();
