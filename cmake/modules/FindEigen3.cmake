@@ -62,7 +62,6 @@ if (EIGEN3_INCLUDE_DIR)
 
   # in cache already
   _eigen3_check_version()
-  set(EIGEN3_FOUND ${EIGEN3_VERSION_OK})
 
 else (EIGEN3_INCLUDE_DIR)
 
@@ -77,10 +76,11 @@ else (EIGEN3_INCLUDE_DIR)
     _eigen3_check_version()
   endif(EIGEN3_INCLUDE_DIR)
 
-  include(FindPackageHandleStandardArgs)
-  find_package_handle_standard_args(Eigen3 DEFAULT_MSG EIGEN3_INCLUDE_DIR EIGEN3_VERSION_OK)
-
-  mark_as_advanced(EIGEN3_INCLUDE_DIR)
-
 endif(EIGEN3_INCLUDE_DIR)
+
+# A cached path needs the same check, or a second run hides the error of the first run.
+include(FindPackageHandleStandardArgs)
+find_package_handle_standard_args(Eigen3 DEFAULT_MSG EIGEN3_INCLUDE_DIR EIGEN3_VERSION_OK)
+
+mark_as_advanced(EIGEN3_INCLUDE_DIR)
 
