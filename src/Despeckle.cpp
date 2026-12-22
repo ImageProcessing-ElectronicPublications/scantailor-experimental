@@ -783,6 +783,24 @@ void voronoiDistances(
     }
 }
 
+// Most of a page is white, so this skips the words that have no black pixels.
+template<typename Func>
+void forEachPixelOfBlackWords(uint32_t const* const line, int const width, Func const func)
+{
+    for (int begin = 0; begin < width; begin += 32)
+    {
+        if (line[begin >> 5] == 0)
+        {
+            continue;
+        }
+        int const end = std::min(begin + 32, width);
+        for (int x = begin; x < end; ++x)
+        {
+            func(x);
+        }
+    }
+}
+
 } // anonymous namespace
 
 
@@ -823,18 +841,21 @@ Despeckle::despeckleInPlace(
     int const height = image.height();
 
     uint32_t* const cmap_data = cmap.data();
+    BinaryImage const& source_image = image;
+    uint32_t const* const source_data = source_image.data();
+    int const source_stride = source_image.wordsPerLine();
 
     // Count the number of pixels and a bounding rect of each component.
     uint32_t* cmap_line = cmap_data;
     int const cmap_stride = cmap.stride();
     for (int y = 0; y < height; ++y)
     {
-        for (int x = 0; x < width; ++x)
+        forEachPixelOfBlackWords(source_data + y * source_stride, width, [&](int const x)
         {
             uint32_t const label = cmap_line[x];
             ++components[label].num_pixels;
             bounding_boxes[label].extend(x, y);
-        }
+        });
         cmap_line += cmap_stride;
     }
 
@@ -878,10 +899,10 @@ Despeckle::despeckleInPlace(
     cmap_line = cmap_data;
     for (int y = 0; y < height; ++y)
     {
-        for (int x = 0; x < width; ++x)
+        forEachPixelOfBlackWords(source_data + y * source_stride, width, [&](int const x)
         {
             cmap_line[x] = remapping_table[cmap_line[x]];
-        }
+        });
         cmap_line += cmap_stride;
     }
     if (dbg)
@@ -1092,13 +1113,13 @@ Despeckle::despeckleInPlace(
     cmap_line = cmap_data;
     for (int y = 0; y < height; ++y)
     {
-        for (int x = 0; x < width; ++x)
+        forEachPixelOfBlackWords(image_line, width, [&](int const x)
         {
             if (!components[cmap_line[x]].anchoredToBig())
             {
                 image_line[x >> 5] &= ~(msb >> (x & 31));
             }
-        }
+        });
         image_line += image_stride;
         cmap_line += cmap_stride;
     }

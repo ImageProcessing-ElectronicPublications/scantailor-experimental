@@ -865,45 +865,20 @@ OutputGenerator::BinaryImageXOR(
     int const bw_content_stride = bw_content.wordsPerLine();
     int const width = mask_bw.width();
     int const height = mask_bw.height();
-    uint32_t const msb = uint32_t(1) << 31;
+    int const num_words = (width + 31) >> 5;
+    uint32_t const invert = color == imageproc::BWColor(BLACK) ? 0 : ~uint32_t(0);
+    // The bits after the image width keep their values.
+    uint32_t const last_word_mask = ~uint32_t(0) << ((32 - (width & 31)) & 31);
 
-    if (color == imageproc::BWColor(BLACK))
+    for (int y = 0; y < height; ++y)
     {
-        for (int y = 0; y < height; ++y)
+        for (int i = 0; i < num_words; ++i)
         {
-            for (int x = 0; x < width; ++x)
-            {
-                if ((mask_bw_line[x >> 5] & (msb >> (x & 31))) != (bw_content_line[x >> 5] & (msb >> (x & 31))))
-                {
-                    mask_bw_line[x >> 5] |= (msb >> (x & 31));
-                }
-                else
-                {
-                    mask_bw_line[x >> 5] &= ~(msb >> (x & 31));
-                }
-            }
-            mask_bw_line += mask_bw_stride;
-            bw_content_line += bw_content_stride;
+            uint32_t const valid_bits = i == num_words - 1 ? last_word_mask : ~uint32_t(0);
+            mask_bw_line[i] ^= (bw_content_line[i] ^ invert) & valid_bits;
         }
-    }
-    else
-    {
-        for (int y = 0; y < height; ++y)
-        {
-            for (int x = 0; x < width; ++x)
-            {
-                if ((mask_bw_line[x >> 5] & (msb >> (x & 31))) != (bw_content_line[x >> 5] & (msb >> (x & 31))))
-                {
-                    mask_bw_line[x >> 5] &= ~(msb >> (x & 31));
-                }
-                else
-                {
-                    mask_bw_line[x >> 5] |= (msb >> (x & 31));
-                }
-            }
-            mask_bw_line += mask_bw_stride;
-            bw_content_line += bw_content_stride;
-        }
+        mask_bw_line += mask_bw_stride;
+        bw_content_line += bw_content_stride;
     }
 }
 
