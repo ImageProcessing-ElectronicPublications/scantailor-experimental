@@ -17,7 +17,6 @@
 */
 
 #include "NonOwningWidget.h"
-#include <boost/foreach.hpp>
 
 NonOwningWidget::NonOwningWidget(QWidget* parent)
     :	QWidget(parent)
@@ -26,7 +25,9 @@ NonOwningWidget::NonOwningWidget(QWidget* parent)
 
 NonOwningWidget::~NonOwningWidget()
 {
-    BOOST_FOREACH(QObject* child, children())
+    // setParent() changes the list of children, thus the loop needs a copy.
+    QObjectList const child_list(children());
+    for (QObject* child : child_list)
     {
         if (QWidget* widget = dynamic_cast<QWidget*>(child))
         {
