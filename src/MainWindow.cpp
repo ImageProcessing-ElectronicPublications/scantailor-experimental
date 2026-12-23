@@ -1722,16 +1722,35 @@ MainWindow::showAboutDialog()
 void
 MainWindow::handleOutOfMemorySituation()
 {
-    deleteLater();
+    if (m_closing || !m_ptrOutOfMemoryDialog)
+    {
+        return;
+    }
+
+    // New pages would use the memory that the dialog needs.
+    m_ptrInteractiveQueue->cancelAndClear();
+    if (m_ptrBatchQueue.get())
+    {
+        m_ptrBatchQueue->cancelAndClear();
+    }
+
+    if (QApplication::activeModalWidget() || QApplication::activePopupWidget())
+    {
+        // The code that opened the modal dialog or the menu still uses this window.
+        QTimer::singleShot(500, this, SLOT(handleOutOfMemorySituation()));
+        return;
+    }
 
     m_ptrOutOfMemoryDialog->setParams(
         m_projectFile, m_ptrStages, m_ptrPages, m_selectedPage, m_outFileNameGen
     );
-
-    closeProjectWithoutSaving();
-
     m_ptrOutOfMemoryDialog->setAttribute(Qt::WA_DeleteOnClose);
-    m_ptrOutOfMemoryDialog.release()->show();
+    m_ptrOutOfMemoryDialog->show();
+    m_ptrOutOfMemoryDialog.release();
+
+    // The next call can also run out of memory, thus the dialog must be open before it.
+    deleteLater();
+    closeProjectWithoutSaving();
 }
 
 void

@@ -29,7 +29,7 @@ OutOfMemoryDialog::OutOfMemoryDialog(QWidget* parent)
     :	QDialog(parent)
 {
     ui.setupUi(this);
-    if (sizeof(void*) > 32)
+    if (sizeof(void*) > 4)
     {
         ui.only_32bit_1->hide();
         ui.only_32bit_2->hide();
@@ -56,7 +56,10 @@ OutOfMemoryDialog::setParams(
     m_selectedPage = selected_page;
     m_outFileNameGen = out_file_name_gen;
 
-    ui.saveProjectBtn->setVisible(!project_file.isEmpty());
+    // The user can close the project before this dialog opens, and an empty project must not replace a good file.
+    bool const have_project = pages->numImages() > 0;
+    ui.saveProjectBtn->setVisible(have_project && !project_file.isEmpty());
+    ui.saveProjectAsBtn->setVisible(have_project);
 }
 
 void
