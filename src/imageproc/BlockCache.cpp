@@ -73,22 +73,15 @@ std::size_t blockCapacity(void* const block, std::size_t const size)
 #endif
 }
 
-bool freeAllBlocks()
+void freeAllBlocks()
 {
-    void* old_blocks[MAX_BLOCKS];
-    std::size_t num_old = 0;
-    {
-        std::lock_guard<std::mutex> const lock(g_mutex);
-        for (; num_old < g_count; ++num_old) {
-            old_blocks[num_old] = g_blocks[num_old].ptr;
-        }
-        g_count = 0;
-        g_bytes = 0;
+    // A thread that waits for this lock tries its request again, thus the memory must be free before the unlock.
+    std::lock_guard<std::mutex> const lock(g_mutex);
+    for (std::size_t i = 0; i < g_count; ++i) {
+        std::free(g_blocks[i].ptr);
     }
-    for (std::size_t i = 0; i < num_old; ++i) {
-        std::free(old_blocks[i]);
-    }
-    return num_old != 0;
+    g_count = 0;
+    g_bytes = 0;
 }
 
 struct ImageBlock {
@@ -153,7 +146,9 @@ void* allocate(std::size_t const size)
         }
     }
     void* ptr = std::malloc(size);
-    if (!ptr && g_enabled && freeAllBlocks()) {
+    if (!ptr) {
+        // A different thread can free the cached blocks at the same time, thus the second try is unconditional.
+        freeAllBlocks();
         ptr = std::malloc(size);
     }
     return ptr;

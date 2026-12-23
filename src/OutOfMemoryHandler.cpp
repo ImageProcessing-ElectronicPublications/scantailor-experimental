@@ -47,14 +47,15 @@ OutOfMemoryHandler::handleOutOfMemorySituation()
 {
     QMutexLocker const locker(&m_mutex);
 
+    // A new batch can enable the cache again, thus each out-of-memory situation disables it.
+    imageproc::block_cache::disable();
+
     if (m_hadOOM)
     {
         return;
     }
 
     m_hadOOM = true;
-    // Qt can use the emergency memory only when the cache does not keep it.
-    imageproc::block_cache::disable();
     boost::scoped_array<char>().swap(m_emergencyBuffer);
     QMetaObject::invokeMethod (this, "outOfMemory", Qt::QueuedConnection);
 }
