@@ -18,6 +18,7 @@
 
 #include <new>
 #include <stdexcept>
+#include "BlockCache.h"
 #include "GrayImage.h"
 #include "Grayscale.h"
 #include "Scale.h"
@@ -32,7 +33,7 @@ GrayImage::GrayImage(QSize size)
         return;
     }
 
-    m_image = QImage(size, QImage::Format_Indexed8);
+    m_image = block_cache::createImage(size, QImage::Format_Indexed8);
     m_image.setColorTable(createGrayscalePalette());
     if (m_image.isNull())
     {

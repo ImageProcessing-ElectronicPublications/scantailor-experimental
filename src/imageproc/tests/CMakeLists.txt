@@ -3,7 +3,7 @@ INCLUDE_DIRECTORIES(BEFORE ..)
 SET(
     sources
     main.cpp
-    TestBinaryImage.cpp TestReduceThreshold.cpp
+    TestBinaryImage.cpp TestBlockCache.cpp TestReduceThreshold.cpp
     TestSlicedHistogram.cpp
     TestConnCompEraser.cpp TestConnCompEraserExt.cpp
     TestGaussBlur.cpp

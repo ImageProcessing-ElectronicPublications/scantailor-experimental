@@ -16,6 +16,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "BlockCache.h"
 #include "BinaryImage.h"
 #include "BitOps.h"
 #include <QAtomicInt>
@@ -53,7 +54,7 @@ private:
 public:
     static SharedData* create(size_t num_words)
     {
-        return new(NumWords(num_words)) SharedData();
+        return new(NumWords(num_words)) SharedData(num_words);
     }
 
     uint32_t* data()
@@ -82,11 +83,17 @@ public:
 
     static void operator delete(void* addr, NumWords num_words);
 private:
-    SharedData() : m_refCounter(1) {}
+    explicit SharedData(size_t num_words) : m_refCounter(1), m_numWords(num_words) {}
+
+    static size_t numBytes(size_t num_words)
+    {
+        return offsetof(SharedData, m_data) + num_words * 4;
+    }
 
     SharedData& operator=(SharedData const&); // forbidden
 
     mutable QAtomicInt m_refCounter;
+    size_t m_numWords;
     uint32_t m_data[1]; // more data follows
 };
 
@@ -668,7 +675,7 @@ BinaryImage::toQImage() const
         return QImage();
     }
 
-    QImage dst(m_width, m_height, QImage::Format_Mono);
+    QImage dst(block_cache::createImage(m_width, m_height, QImage::Format_Mono));
     assert(dst.bytesPerLine() % 4 == 0);
     dst.setColorCount(2);
     dst.setColor(0, 0xffffffff);
@@ -712,7 +719,7 @@ BinaryImage::toAlphaMask(QColor const& color) const
     int const width = m_width;
     int const height = m_height;
 
-    QImage dst(width, height, QImage::Format_ARGB32_Premultiplied);
+    QImage dst(block_cache::createImage(width, height, QImage::Format_ARGB32_Premultiplied));
     assert(dst.bytesPerLine() % 4 == 0);
 
     int const dst_stride = dst.bytesPerLine() / 4;
@@ -1323,16 +1330,16 @@ BinaryImage::SharedData::unref() const
 {
     if (!m_refCounter.deref())
     {
+        size_t const size = numBytes(m_numWords);
         this->~SharedData();
-        free((void*)this);
+        block_cache::release((void*)this, size);
     }
 }
 
 void*
 BinaryImage::SharedData::operator new(size_t, NumWords const num_words)
 {
-    SharedData* sd = 0;
-    void* addr = malloc(((char*)&sd->m_data[0] - (char*)sd) + num_words.numWords * 4);
+    void* addr = block_cache::allocate(numBytes(num_words.numWords));
     if (!addr)
     {
         throw std::bad_alloc();
@@ -1341,9 +1348,9 @@ BinaryImage::SharedData::operator new(size_t, NumWords const num_words)
 }
 
 void
-BinaryImage::SharedData::operator delete(void* addr, NumWords)
+BinaryImage::SharedData::operator delete(void* addr, NumWords num_words)
 {
-    free(addr);
+    block_cache::release(addr, numBytes(num_words.numWords));
 }
 
 } // namespace imageproc
