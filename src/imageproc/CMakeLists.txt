@@ -6,6 +6,7 @@ SET(
     Constants.h Constants.cpp
     BadAllocIfNull.cpp BadAllocIfNull.h
     BinaryImage.cpp BinaryImage.h
+    BlockCache.cpp BlockCache.h
     BinaryThreshold.cpp BinaryThreshold.h
     SlicedHistogram.cpp SlicedHistogram.h
     BWColor.h BWPixelProxy.h

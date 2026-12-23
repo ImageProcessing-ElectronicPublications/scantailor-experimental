@@ -16,6 +16,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "BlockCache.h"
 #include "AffineTransform.h"
 #include "GrayImage.h"
 #include "ColorMixer.h"
@@ -496,7 +497,7 @@ QImage affineTransform(
             QImage const src_rgb32(src.convertToFormat(QImage::Format_RGB32));
             badAllocIfNull(src_rgb32);
 
-            QImage dst(dst_rect.size(), QImage::Format_RGB32);
+            QImage dst(block_cache::createImage(dst_rect.size(), QImage::Format_RGB32));
             badAllocIfNull(dst);
 
             typedef uint32_t AccumType;
@@ -512,7 +513,7 @@ QImage affineTransform(
             QImage const src_argb32(src.convertToFormat(QImage::Format_ARGB32));
             badAllocIfNull(src_argb32);
 
-            QImage dst(dst_rect.size(), QImage::Format_ARGB32);
+            QImage dst(block_cache::createImage(dst_rect.size(), QImage::Format_ARGB32));
             badAllocIfNull(dst);
 
             /* We can't use uint32_t as AccumType for ARGB because additional scaling

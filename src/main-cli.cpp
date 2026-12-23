@@ -36,6 +36,7 @@
 #include "foundation/MultipleTargetsSupport.h"
 #include "CommandLine.h"
 #include "ConsoleBatch.h"
+#include "imageproc/BlockCache.h"
 
 static void
 printRunError(QString const& message)
@@ -55,6 +56,10 @@ int main(int argc, char **argv)
     mallopt(M_ARENA_MAX, 1);
     mallopt(M_MMAP_THRESHOLD, 1 << 30);
     mallopt(M_TRIM_THRESHOLD, 1 << 30);
+#endif
+#ifdef _WIN32
+    // Windows gives each big block back to the system, and a new block costs a page fault for each 4 KB.
+    imageproc::block_cache::enable();
 #endif
     QCoreApplication app(argc, argv);
 

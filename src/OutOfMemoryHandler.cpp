@@ -17,6 +17,7 @@
 */
 
 #include "OutOfMemoryHandler.h"
+#include "imageproc/BlockCache.h"
 #include <QMutexLocker>
 #include <QMetaObject>
 #include <Qt>
@@ -45,6 +46,9 @@ void
 OutOfMemoryHandler::handleOutOfMemorySituation()
 {
     QMutexLocker const locker(&m_mutex);
+
+    // A new batch can enable the cache again, thus each out-of-memory situation disables it.
+    imageproc::block_cache::disable();
 
     if (m_hadOOM)
     {

@@ -142,6 +142,7 @@ SET(
     SystemLoadWidget.cpp SystemLoadWidget.h
     MainWindow.cpp MainWindow.h
     main.cpp
+    BlockCacheOperators.cpp
 )
 
 SET(
@@ -149,6 +150,7 @@ SET(
     ConsoleBatch.cpp ConsoleBatch.h
     FreeMemory.cpp FreeMemory.h
     main-cli.cpp
+    BlockCacheOperators.cpp
 )
 
 SOURCE_GROUP("Sources" FILES ${common_sources} ${gui_only_sources} ${cli_only_sources})

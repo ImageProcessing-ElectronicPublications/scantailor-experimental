@@ -25,6 +25,7 @@
 #include <QSize>
 #include <QRect>
 #include <QDebug>
+#include "imageproc/BlockCache.h"
 #include "RasterDewarper.h"
 #include "CylindricalSurfaceDewarper.h"
 #include "HomographicTransform.h"
@@ -538,7 +539,7 @@ QImage dewarpRgb(
     float const max_density,
     QSizeF const& min_mapping_area)
 {
-    QImage dst(dst_size, QImage::Format_RGB32);
+    QImage dst(imageproc::block_cache::createImage(dst_size, QImage::Format_RGB32));
     badAllocIfNull(dst);
 
     dst.fill(bg_color.rgb());
@@ -569,7 +570,7 @@ QImage dewarpArgb(
     float const max_density,
     QSizeF const& min_mapping_area)
 {
-    QImage dst(dst_size, QImage::Format_ARGB32);
+    QImage dst(imageproc::block_cache::createImage(dst_size, QImage::Format_ARGB32));
     badAllocIfNull(dst);
 
     dst.fill(bg_color.rgba());
