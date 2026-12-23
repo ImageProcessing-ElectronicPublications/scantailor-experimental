@@ -59,7 +59,7 @@ int main(int argc, char **argv)
 #endif
 #ifdef _WIN32
     // Windows gives each big block back to the system, and a new block costs a page fault for each 4 KB.
-    imageproc::block_cache::enable(size_t(192) << 20);
+    imageproc::block_cache::enable();
 #endif
     QCoreApplication app(argc, argv);
 

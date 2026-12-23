@@ -31,8 +31,17 @@ namespace block_cache
 
 std::size_t const MIN_BLOCK_SIZE = 64 * 1024;
 
+std::size_t const DEFAULT_MAX_BYTES = 192 * 1024 * 1024;
+
 // The cache is off until this call, because a GUI must not keep memory that it does not use.
-void enable(std::size_t max_bytes);
+void enable(std::size_t max_bytes = DEFAULT_MAX_BYTES);
+
+// A page that still runs can release its blocks later, and they then go back to the system.
+void disable();
+
+bool isEnabled();
+
+std::size_t cachedBytes();
 
 void* allocate(std::size_t size);
 

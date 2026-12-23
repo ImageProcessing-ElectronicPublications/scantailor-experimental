@@ -80,6 +80,24 @@ BOOST_AUTO_TEST_CASE(test_create_image)
     BOOST_CHECK(block_cache::createImage(0, 10, QImage::Format_RGB32).isNull());
 }
 
+BOOST_AUTO_TEST_CASE(test_disable)
+{
+    block_cache::enable(16 << 20);
+    QImage image(block_cache::createImage(1024, 1100, QImage::Format_RGB32));
+    void* const block = block_cache::allocate(1 << 20);
+    block_cache::release(block_cache::allocate(2 << 20), 2 << 20);
+    BOOST_CHECK(block_cache::cachedBytes() >= (2 << 20));
+    block_cache::disable();
+    BOOST_CHECK_EQUAL(block_cache::cachedBytes(), 0u);
+
+    // A page can still have blocks from the cache when the batch processing stops.
+    image.fill(1);
+    image = QImage();
+    block_cache::release(block, 1 << 20);
+    BOOST_CHECK_EQUAL(block_cache::cachedBytes(), 0u);
+    BOOST_CHECK(!block_cache::createImage(1024, 1100, QImage::Format_RGB32).isNull());
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 } // namespace tests

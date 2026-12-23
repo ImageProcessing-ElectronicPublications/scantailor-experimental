@@ -56,6 +56,6 @@ void operator delete(void* ptr, std::size_t size) noexcept
 // The compiler does not give the size of an array of plain numbers, thus the heap gives it.
 void operator delete[](void* ptr) noexcept
 {
-    imageproc::block_cache::release(ptr, ptr ? _msize(ptr) : 0);
+    imageproc::block_cache::release(ptr, ptr && imageproc::block_cache::isEnabled() ? _msize(ptr) : 0);
 }
 #endif

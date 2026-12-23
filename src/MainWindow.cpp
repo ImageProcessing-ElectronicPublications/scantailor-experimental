@@ -91,6 +91,7 @@
 #include "ui_BatchProcessingLowerPanel.h"
 #include "config.h"
 #include "version.h"
+#include "imageproc/BlockCache.h"
 
 class MainWindow::PageSelectionProviderImpl : public PageSelectionProvider
 {
@@ -1323,6 +1324,9 @@ MainWindow::startBatchProcessing()
     };
 
     m_ptrBatchQueue.reset(new ProcessingTaskQueue);
+#ifdef _WIN32
+    imageproc::block_cache::enable();
+#endif
 
     // We want to start and finish on the same page.
     PageInfo startFinishPage(m_ptrThumbSequence->selectionLeader());
@@ -1398,6 +1402,9 @@ MainWindow::stopBatchProcessing(MainAreaAction main_area)
 
     m_ptrBatchQueue->cancelAndClear();
     m_ptrBatchQueue.reset();
+#ifdef _WIN32
+    imageproc::block_cache::disable();
+#endif
 
     filterList->setBatchProcessingInProgress(false);
     filterList->setEnabled(true);

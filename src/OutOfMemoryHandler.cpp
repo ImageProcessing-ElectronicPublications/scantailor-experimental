@@ -17,6 +17,7 @@
 */
 
 #include "OutOfMemoryHandler.h"
+#include "imageproc/BlockCache.h"
 #include <QMutexLocker>
 #include <QMetaObject>
 #include <Qt>
@@ -52,6 +53,8 @@ OutOfMemoryHandler::handleOutOfMemorySituation()
     }
 
     m_hadOOM = true;
+    // Qt can use the emergency memory only when the cache does not keep it.
+    imageproc::block_cache::disable();
     boost::scoped_array<char>().swap(m_emergencyBuffer);
     QMetaObject::invokeMethod (this, "outOfMemory", Qt::QueuedConnection);
 }

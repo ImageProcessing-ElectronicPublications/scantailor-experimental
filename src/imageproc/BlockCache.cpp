@@ -112,6 +112,28 @@ void enable(std::size_t const max_bytes)
     g_enabled = true;
 }
 
+void disable()
+{
+    {
+        std::lock_guard<std::mutex> const lock(g_mutex);
+        g_enabled = false;
+        // A release that saw the old value of g_enabled must not put its block into the cache.
+        g_maxBytes = 0;
+    }
+    freeAllBlocks();
+}
+
+bool isEnabled()
+{
+    return g_enabled;
+}
+
+std::size_t cachedBytes()
+{
+    std::lock_guard<std::mutex> const lock(g_mutex);
+    return g_bytes;
+}
+
 void* allocate(std::size_t const size)
 {
     if (size >= MIN_BLOCK_SIZE && g_enabled) {

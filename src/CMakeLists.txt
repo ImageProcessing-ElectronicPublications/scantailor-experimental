@@ -142,6 +142,7 @@ SET(
     SystemLoadWidget.cpp SystemLoadWidget.h
     MainWindow.cpp MainWindow.h
     main.cpp
+    BlockCacheOperators.cpp
 )
 
 SET(
