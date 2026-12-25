@@ -2131,6 +2131,11 @@ Trebali bi ih uklonili iz projekta.</translation>
         <translation>Ručno</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>Cijela stranica</translation>
+    </message>
+    <message>
         <source>Scope</source>
         <translation type="vanished">Područje</translation>
     </message>

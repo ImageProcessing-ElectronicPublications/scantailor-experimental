@@ -52,6 +52,13 @@ CacheDrivenTask::process(PageInfo const& page_info,
     std::unique_ptr<Params> params(m_ptrSettings->getPageParams(page_info.id()));
     Dependencies const deps(full_size_image_transform->fingerprint());
 
+    if (params.get() && params->isWholePage() && !params->dependencies().matches(deps))
+    {
+        // The box of a whole page needs no image, so the thumbnail does not wait for a run of the stage.
+        params->setWholePage(*full_size_image_transform, deps);
+        m_ptrSettings->setPageParams(page_info.id(), *params);
+    }
+
     if (!params.get() || !params->dependencies().matches(deps))
     {
 

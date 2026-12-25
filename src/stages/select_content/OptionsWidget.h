@@ -59,9 +59,13 @@ private slots:
 
     void applySelection(std::set<PageId> const& pages);
 
-    void modeChanged(bool auto_mode);
+    void autoToggled(bool checked);
+
+    void manualToggled(bool checked);
+
+    void wholePageToggled(bool checked);
 private:
-    void updateModeIndication(AutoManualMode const mode);
+    void updateModeIndication(Params const& params);
 
     void commitCurrentParams();
 

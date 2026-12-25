@@ -2220,6 +2220,11 @@ p, li { white-space: pre-wrap; }
         <translation>Manuell</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>Ganze Seite</translation>
+    </message>
+    <message>
         <source>Scope</source>
         <translation type="vanished">Anwendungsbereich</translation>
     </message>

@@ -119,6 +119,11 @@ Task::process(
         {
             params.reset();
         }
+        else if (params->isWholePage())
+        {
+            params->setWholePage(*orig_image_transform, deps);
+            m_ptrSettings->setPageParams(m_pageId, *params);
+        }
         else
         {
             // If the content box was set manually, we don't want to lose it
@@ -157,6 +162,10 @@ Task::process(
                 content_rect.size(), deps, MODE_MANUAL
             )
         );
+        if (!cli.hasContentRect())
+        {
+            params->setWholePage(*orig_image_transform, deps);
+        }
 
         m_ptrSettings->setPageParams(m_pageId, *params);
     }

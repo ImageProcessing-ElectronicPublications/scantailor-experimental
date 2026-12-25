@@ -1955,6 +1955,11 @@ You should remove them from the project.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="109"/>
         <source>Apply to ...</source>
         <translation type="unfinished"></translation>

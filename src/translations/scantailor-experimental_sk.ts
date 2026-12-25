@@ -2173,6 +2173,11 @@ Vyraďte ich z projektu.</translation>
         <translation>Ručne</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>Celá strana</translation>
+    </message>
+    <message>
         <source>Scope</source>
         <translation type="vanished">Rozsah</translation>
     </message>

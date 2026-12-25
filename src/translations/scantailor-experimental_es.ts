@@ -2189,6 +2189,11 @@ p, li { white-space: pre-wrap; }
         <translation>Manual</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>Página completa</translation>
+    </message>
+    <message>
         <source>Scope</source>
         <translation type="vanished">Extension</translation>
     </message>

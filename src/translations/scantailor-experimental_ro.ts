@@ -2000,6 +2000,11 @@ Ar trebui să le eliminați din proiect.</translation>
         <translation type="unfinished">Manual</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>Pagina întreagă</translation>
+    </message>
+    <message>
         <source>Scope</source>
         <translation type="obsolete">Scopul</translation>
     </message>

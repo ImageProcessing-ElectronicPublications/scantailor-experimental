@@ -28,6 +28,11 @@ class QDomDocument;
 class QDomElement;
 class QString;
 
+namespace imageproc
+{
+class AbstractImageTransform;
+}
+
 namespace select_content
 {
 
@@ -91,7 +96,19 @@ public:
     void setMode(AutoManualMode mode)
     {
         m_mode = mode;
+        m_wholePage = false;
     }
+
+    // The box of a whole page follows the page, but a different manual box stays in its place.
+    bool isWholePage() const
+    {
+        return m_wholePage;
+    }
+
+    void setWholePage(imageproc::AbstractImageTransform const& transform, Dependencies const& deps);
+
+    // The next run of the stage gets the box, because only that run knows the shape of the page.
+    void requestWholePage();
 
     QDomElement toXml(QDomDocument& doc, QString const& name) const;
 private:
@@ -99,6 +116,7 @@ private:
     QSizeF m_contentSizePx;
     Dependencies m_deps;
     AutoManualMode m_mode;
+    bool m_wholePage;
 };
 
 } // namespace select_content

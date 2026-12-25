@@ -2326,6 +2326,11 @@ text-indent:0px;&quot;&gt;Премахване на избраните стра�
         <translation>Ръчно</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>Цялата страница</translation>
+    </message>
+    <message>
         <source>Scope</source>
         <translation type="vanished">Обхват</translation>
     </message>

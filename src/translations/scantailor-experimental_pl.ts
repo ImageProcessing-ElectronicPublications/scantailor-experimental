@@ -2248,6 +2248,11 @@ p, li { white-space: pre-wrap; }
         <translation>ręczny</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>Cała strona</translation>
+    </message>
+    <message>
         <source>Scope</source>
         <translation type="vanished">Zakres</translation>
     </message>
