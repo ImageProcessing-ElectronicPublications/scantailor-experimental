@@ -36,6 +36,7 @@
 #include <Qt>
 #include <boost/bind/bind.hpp>
 #include <algorithm>
+#include <cmath>
 #include <assert.h>
 
 using namespace imageproc;
@@ -62,6 +63,7 @@ ImageView::ImageView(
       m_pHaveContentMenu(new QMenu(this)),
       m_ptrOrigTransform(orig_transform),
       m_contentRect(content_box.toTransformedRect(*orig_transform)),
+      m_committedRect(m_contentRect),
       m_minBoxSize(10.0, 10.0)
 {
     assert(orig_transform);
@@ -153,9 +155,7 @@ ImageView::createContentBox()
     m_contentRect = content_rect;
     update();
 
-    emit manualContentBoxSet(
-        ContentBox(*m_ptrOrigTransform, m_contentRect), m_contentRect.size()
-    );
+    commitContentRect();
 }
 
 void
@@ -173,9 +173,7 @@ ImageView::removeContentBox()
     m_contentRect = QRectF();
     update();
 
-    emit manualContentBoxSet(
-        ContentBox(*m_ptrOrigTransform, m_contentRect), m_contentRect.size()
-    );
+    commitContentRect();
 }
 
 void
@@ -310,6 +308,25 @@ ImageView::edgeMoveRequest(int const edge, QLineF const& line)
 void
 ImageView::dragFinished()
 {
+    // A click on an edge without a move must not change the mode of the page.
+    double const tolerance = 0.01;
+    if (std::abs(m_contentRect.left() - m_committedRect.left()) < tolerance
+            && std::abs(m_contentRect.top() - m_committedRect.top()) < tolerance
+            && std::abs(m_contentRect.right() - m_committedRect.right()) < tolerance
+            && std::abs(m_contentRect.bottom() - m_committedRect.bottom()) < tolerance)
+    {
+        m_contentRect = m_committedRect;
+        update();
+        return;
+    }
+
+    commitContentRect();
+}
+
+void
+ImageView::commitContentRect()
+{
+    m_committedRect = m_contentRect;
     emit manualContentBoxSet(
         ContentBox(*m_ptrOrigTransform, m_contentRect), m_contentRect.size()
     );

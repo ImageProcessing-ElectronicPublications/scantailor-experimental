@@ -19,8 +19,11 @@
 #include "Params.h"
 #include "XmlMarshaller.h"
 #include "XmlUnmarshaller.h"
+#include "imageproc/AbstractImageTransform.h"
 #include <QDomDocument>
 #include <QDomElement>
+#include <QPolygonF>
+#include <QRectF>
 
 namespace select_content
 {
@@ -31,12 +34,15 @@ Params::Params(
     : m_contentBox(content_box),
       m_contentSizePx(content_size_px),
       m_deps(deps),
-      m_mode(mode)
+      m_mode(mode),
+      m_wholePage(false)
 {
 }
 
 Params::Params(Dependencies const& deps)
-    : m_deps(deps)
+    : m_deps(deps),
+      m_mode(MODE_AUTO),
+      m_wholePage(false)
 {
 }
 
@@ -49,11 +55,31 @@ Params::Params(QDomElement const& filter_el)
       )
     ,    m_deps(filter_el.namedItem("dependencies").toElement())
     ,    m_mode(filter_el.attribute("mode") == "manual" ? MODE_MANUAL : MODE_AUTO)
+    ,    m_wholePage(m_mode == MODE_MANUAL && filter_el.attribute("whole-page") == "true")
 {
 }
 
 Params::~Params()
 {
+}
+
+void
+Params::setWholePage(imageproc::AbstractImageTransform const& transform, Dependencies const& deps)
+{
+    QRectF const page_rect(transform.transformedCropArea().boundingRect());
+    m_contentBox = ContentBox(transform, page_rect);
+    m_contentSizePx = page_rect.size();
+    m_deps = deps;
+    m_mode = MODE_MANUAL;
+    m_wholePage = true;
+}
+
+void
+Params::requestWholePage()
+{
+    m_deps = Dependencies();
+    m_mode = MODE_MANUAL;
+    m_wholePage = true;
 }
 
 QDomElement
@@ -63,6 +89,11 @@ Params::toXml(QDomDocument& doc, QString const& name) const
 
     QDomElement el(doc.createElement(name));
     el.setAttribute("mode", m_mode == MODE_AUTO ? "auto" : "manual");
+    if (m_wholePage)
+    {
+        // An older version ignores this attribute and opens the box as a manual box.
+        el.setAttribute("whole-page", "true");
+    }
     el.appendChild(m_contentBox.toXml(doc, "content-box"));
     el.appendChild(marshaller.sizeF(m_contentSizePx, "content-size-px"));
     el.appendChild(m_deps.toXml(doc, "dependencies"));

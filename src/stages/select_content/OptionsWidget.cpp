@@ -35,7 +35,9 @@ OptionsWidget::OptionsWidget(
 {
     setupUi(this);
 
-    connect(autoBtn, SIGNAL(toggled(bool)), this, SLOT(modeChanged(bool)));
+    connect(autoBtn, SIGNAL(toggled(bool)), this, SLOT(autoToggled(bool)));
+    connect(manualBtn, SIGNAL(toggled(bool)), this, SLOT(manualToggled(bool)));
+    connect(wholePageBtn, SIGNAL(toggled(bool)), this, SLOT(wholePageToggled(bool)));
     connect(applyToBtn, SIGNAL(applyRequested(bool)), this, SLOT(showApplyToDialog(bool)));
 }
 
@@ -52,6 +54,7 @@ OptionsWidget::preUpdateUI(PageId const& page_id)
     autoBtn->setChecked(true);
     autoBtn->setEnabled(false);
     manualBtn->setEnabled(false);
+    wholePageBtn->setEnabled(false);
     // Until the page is ready, m_params belongs to a different page.
     applyToBtn->setEnabled(false);
 }
@@ -60,9 +63,10 @@ void
 OptionsWidget::postUpdateUI(Params const& params)
 {
     m_params = params;
-    updateModeIndication(params.mode());
+    updateModeIndication(params);
     autoBtn->setEnabled(true);
     manualBtn->setEnabled(true);
+    wholePageBtn->setEnabled(true);
     applyToBtn->setEnabled(true);
 }
 
@@ -70,46 +74,67 @@ void
 OptionsWidget::manualContentBoxSet(
     ContentBox const& content_box, QSizeF const& content_size_px)
 {
-    assert(m_params);
+    if (!m_params)
+    {
+        return;
+    }
 
     m_params->setContentBox(content_box);
     m_params->setContentSizePx(content_size_px);
     m_params->setMode(MODE_MANUAL);
-    updateModeIndication(MODE_MANUAL);
+    updateModeIndication(*m_params);
     commitCurrentParams();
 
     emit invalidateThumbnail(m_pageId);
 }
 
 void
-OptionsWidget::modeChanged(bool const auto_mode)
+OptionsWidget::autoToggled(bool const checked)
 {
-    if (m_ignoreAutoManualToggle)
+    if (!checked || m_ignoreAutoManualToggle)
     {
         return;
     }
 
-    if (auto_mode)
-    {
-        m_params.reset();
-        applyToBtn->setEnabled(false);
-        m_ptrSettings->clearPageParams(m_pageId);
-        emit reloadRequested();
-    }
-    else
-    {
-        assert(m_params);
-        m_params->setMode(MODE_MANUAL);
-        commitCurrentParams();
-    }
+    m_ptrSettings->clearPageParams(m_pageId);
+    reloadPage();
 }
 
 void
-OptionsWidget::updateModeIndication(AutoManualMode const mode)
+OptionsWidget::manualToggled(bool const checked)
+{
+    if (!checked || m_ignoreAutoManualToggle || !m_params)
+    {
+        return;
+    }
+
+    m_params->setMode(MODE_MANUAL);
+    commitCurrentParams();
+}
+
+void
+OptionsWidget::wholePageToggled(bool const checked)
+{
+    if (!checked || m_ignoreAutoManualToggle || !m_params)
+    {
+        return;
+    }
+
+    m_params->requestWholePage();
+    commitCurrentParams();
+    reloadPage();
+}
+
+void
+OptionsWidget::updateModeIndication(Params const& params)
 {
     ScopedIncDec<int> guard(m_ignoreAutoManualToggle);
 
-    if (mode == MODE_AUTO)
+    if (params.isWholePage())
+    {
+        wholePageBtn->setChecked(true);
+    }
+    else if (params.mode() == MODE_AUTO)
     {
         autoBtn->setChecked(true);
     }
@@ -124,6 +149,18 @@ OptionsWidget::commitCurrentParams()
 {
     assert(m_params);
     m_ptrSettings->setPageParams(m_pageId, *m_params);
+}
+
+void
+OptionsWidget::reloadPage()
+{
+    // The reload starts later from the event loop, and a click before it has no parameters to change.
+    m_params.reset();
+    autoBtn->setEnabled(false);
+    manualBtn->setEnabled(false);
+    wholePageBtn->setEnabled(false);
+    applyToBtn->setEnabled(false);
+    emit reloadRequested();
 }
 
 void
@@ -152,9 +189,16 @@ OptionsWidget::applySelection(std::set<PageId> const& pages)
         return;
     }
 
+    Params params(*m_params);
+    if (params.isWholePage())
+    {
+        // Each page gets a box of its own size.
+        params.requestWholePage();
+    }
+
     for (PageId const& page_id : pages)
     {
-        m_ptrSettings->setPageParams(page_id, *m_params);
+        m_ptrSettings->setPageParams(page_id, params);
         emit invalidateThumbnail(page_id);
     }
 }

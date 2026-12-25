@@ -2221,6 +2221,11 @@ text-indent:0px;&quot;&gt;Rimuovi i file selezionati dal progetto.&lt;/p&gt;&lt;
         <translation>Manuale</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>Pagina intera</translation>
+    </message>
+    <message>
         <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="109"/>
         <source>Apply to ...</source>
         <translation type="unfinished">Applica a...</translation>

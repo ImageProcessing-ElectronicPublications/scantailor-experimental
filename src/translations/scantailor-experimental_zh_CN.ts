@@ -2184,6 +2184,11 @@ You should remove them from the project.</source>
         <translation>手动</translation>
     </message>
     <message>
+        <location filename="../stages/select_content/ui/SelectContentOptionsWidget.ui" line="99"/>
+        <source>Whole page</source>
+        <translation>整页</translation>
+    </message>
+    <message>
         <source>Scope</source>
         <translation type="vanished">范围</translation>
     </message>
