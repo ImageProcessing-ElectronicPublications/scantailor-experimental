@@ -69,6 +69,8 @@ private:
 
     void commitCurrentParams();
 
+    void reloadPage();
+
     IntrusivePtr<Settings> m_ptrSettings;
     boost::optional<Params> m_params;
     PageSelectionAccessor m_pageSelectionAccessor;

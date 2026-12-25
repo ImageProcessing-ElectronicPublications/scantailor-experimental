@@ -92,6 +92,8 @@ private:
 
     void dragFinished();
 
+    void commitContentRect();
+
     void forceInsideImage(QRectF& widget_rect, int edge_mask) const;
 
     DraggablePoint m_corners[4];
@@ -116,6 +118,8 @@ private:
     std::shared_ptr<imageproc::AbstractImageTransform const> m_ptrOrigTransform;
 
     QRectF m_contentRect;
+
+    QRectF m_committedRect;
 
     QSizeF m_minBoxSize;
 };
