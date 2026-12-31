@@ -16,46 +16,48 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "Params.h"
-#include "XmlMarshaller.h"
-#include "XmlUnmarshaller.h"
-#include "imageproc/AbstractImageTransform.h"
 #include <QDomDocument>
 #include <QDomElement>
 #include <QPolygonF>
 #include <QRectF>
+#include "Params.h"
+#include "XmlMarshaller.h"
+#include "XmlUnmarshaller.h"
+#include "imageproc/AbstractImageTransform.h"
 
 namespace select_content
 {
 
 Params::Params(
-    ContentBox const& content_box, QSizeF const& content_size_px,
-    Dependencies const& deps, AutoManualMode const mode)
-    : m_contentBox(content_box),
-      m_contentSizePx(content_size_px),
-      m_deps(deps),
-      m_mode(mode),
-      m_wholePage(false)
+    ContentBox const& content_box,
+    QSizeF const& content_size_px,
+    Dependencies const& deps,
+    AutoManualMode const mode)
+    : m_contentBox(content_box)
+    , m_contentSizePx(content_size_px)
+    , m_deps(deps)
+    , m_mode(mode)
+    , m_wholePage(false)
 {
 }
 
 Params::Params(Dependencies const& deps)
-    : m_deps(deps),
-      m_mode(MODE_AUTO),
-      m_wholePage(false)
+    : m_deps(deps)
+    , m_mode(MODE_AUTO)
+    , m_wholePage(false)
 {
 }
 
 Params::Params(QDomElement const& filter_el)
     : m_contentBox(filter_el.namedItem("content-box").toElement())
-    ,    m_contentSizePx(
-          XmlUnmarshaller::sizeF(
-              filter_el.namedItem("content-size-px").toElement()
-          )
-      )
-    ,    m_deps(filter_el.namedItem("dependencies").toElement())
-    ,    m_mode(filter_el.attribute("mode") == "manual" ? MODE_MANUAL : MODE_AUTO)
-    ,    m_wholePage(m_mode == MODE_MANUAL && filter_el.attribute("whole-page") == "true")
+    , m_contentSizePx(
+        XmlUnmarshaller::sizeF(
+            filter_el.namedItem("content-size-px").toElement()
+        )
+    )
+    , m_deps(filter_el.namedItem("dependencies").toElement())
+    , m_mode(filter_el.attribute("mode") == "manual" ? MODE_MANUAL : MODE_AUTO)
+    , m_wholePage(m_mode == MODE_MANUAL && filter_el.attribute("whole-page") == "true")
 {
 }
 

@@ -19,11 +19,11 @@
 #ifndef IMAGEPROC_ABSTRACT_IMAGE_TRANSFORM_H_
 #define IMAGEPROC_ABSTRACT_IMAGE_TRANSFORM_H_
 
-#include "imageproc_config.h"
-#include "acceleration/AcceleratableOperations.h"
-#include <QtGlobal>
 #include <memory>
 #include <functional>
+#include <QtGlobal>
+#include "imageproc_config.h"
+#include "acceleration/AcceleratableOperations.h"
 
 class QColor;
 class QImage;
@@ -95,7 +95,8 @@ public:
      * @endcode
      */
     virtual AffineTransformedImage toAffine(
-        QImage const& image, QColor const& outside_color,
+        QImage const& image,
+        QColor const& outside_color,
         std::shared_ptr<AcceleratableOperations> const& accel_ops) const = 0;
 
     /**
@@ -109,9 +110,11 @@ public:
      * produces an image that represents the specified area of transformed space
      * exactly, without requiring a follow-up transformation.
      */
-    virtual QImage materialize(QImage const& image,
-                               QRect const& target_rect, QColor const& outside_color,
-                               std::shared_ptr<AcceleratableOperations> const& accel_ops) const = 0;
+    virtual QImage materialize(
+        QImage const& image,
+        QRect const& target_rect,
+        QColor const& outside_color,
+        std::shared_ptr<AcceleratableOperations> const& accel_ops) const = 0;
 
     /**
      * @brief Returns a function for mapping points from original image coordinates

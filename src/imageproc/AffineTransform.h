@@ -19,10 +19,10 @@
 #ifndef IMAGEPROC_TRANSFORM_H_
 #define IMAGEPROC_TRANSFORM_H_
 
-#include "imageproc_config.h"
+#include <stdint.h>
 #include <QSizeF>
 #include <QColor>
-#include <stdint.h>
+#include "imageproc_config.h"
 
 class QImage;
 class QRect;
@@ -118,8 +118,10 @@ private:
  *         contains colors other than shades of gray.
  */
 IMAGEPROC_EXPORT QImage affineTransform(
-    QImage const& src, QTransform const& xform,
-    QRect const& dst_rect, OutsidePixels outside_pixels,
+    QImage const& src,
+    QTransform const& xform,
+    QRect const& dst_rect,
+    OutsidePixels outside_pixels,
     QSizeF const& min_mapping_area = QSizeF(0.9, 0.9));
 
 /**
@@ -129,8 +131,10 @@ IMAGEPROC_EXPORT QImage affineTransform(
  * to grayscale before transforming it.
  */
 IMAGEPROC_EXPORT GrayImage affineTransformToGray(
-    QImage const& src, QTransform const& xform,
-    QRect const& dst_rect, OutsidePixels outside_pixels,
+    QImage const& src,
+    QTransform const& xform,
+    QRect const& dst_rect,
+    OutsidePixels outside_pixels,
     QSizeF const& min_mapping_area = QSizeF(0.9, 0.9));
 
 } // namespace imageproc

@@ -1085,20 +1085,40 @@ MainWindow::pageContextMenuRequested(
     QMenu menu;
 
     QAction* ins_before = menu.addAction(
-                              QIcon(":/icons/insert-before-16.png"), tr("Insert before ...")
-                          );
+        QIcon(":/icons/insert-before-16.png"),
+        tr("Insert before ...")
+    );
     QAction* ins_after = menu.addAction(
-                             QIcon(":/icons/insert-after-16.png"), tr("Insert after ...")
-                         );
+        QIcon(":/icons/insert-after-16.png"),
+        tr("Insert after ...")
+    );
 
     menu.addSeparator();
 
-    QMenu* select_menu = menu.addMenu(tr("Select pages"));
-    QAction* select_all = select_menu->addAction(tr("All pages"));
-    QAction* select_followers = select_menu->addAction(tr("This page and the following ones"));
-    QAction* select_every_other = select_menu->addAction(tr("Every other page"));
-    QAction* select_inverted = select_menu->addAction(tr("Invert selection"));
-    QAction* select_this = select_menu->addAction(tr("Only this page"));
+    QMenu* select_menu = menu.addMenu(
+        QIcon(":/icons/mult-16.png"),
+        tr("Select pages")
+    );
+    QAction* select_all = select_menu->addAction(
+        QIcon(":/icons/mult-16.png"),
+        tr("All pages")
+    );
+    QAction* select_followers = select_menu->addAction(
+        QIcon(":/icons/plus-16.png"),
+        tr("This page and the following ones")
+    );
+    QAction* select_every_other = select_menu->addAction(
+        QIcon(":/icons/plus-16.png"),
+        tr("Every other page")
+    );
+    QAction* select_inverted = select_menu->addAction(
+        QIcon(":/icons/mult-16.png"),
+        tr("Invert selection")
+    );
+    QAction* select_this = select_menu->addAction(
+        QIcon(":/icons/minus-16.png"),
+        tr("Only this page")
+    );
     select_inverted->setEnabled(
         m_ptrThumbSequence->selectedItems().size() < m_ptrThumbSequence->toPageSequence().numPages()
     );
@@ -1106,8 +1126,9 @@ MainWindow::pageContextMenuRequested(
     menu.addSeparator();
 
     QAction* remove = menu.addAction(
-                          QIcon(":/icons/user-trash.png"), tr("Remove from project ...")
-                      );
+        QIcon(":/icons/user-trash.png"),
+        tr("Remove from project ...")
+    );
 
     QAction* action = menu.exec(screen_pos);
 
@@ -1164,7 +1185,10 @@ MainWindow::pastLastPageContextMenuRequested(QPoint const& screen_pos)
     }
 
     QMenu menu;
-    menu.addAction(QIcon(":/icons/insert-here-16.png"), tr("Insert here ..."));
+    menu.addAction(
+        QIcon(":/icons/insert-here-16.png"),
+        tr("Insert here ...")
+    );
 
     if (menu.exec(screen_pos))
     {
@@ -2049,7 +2073,7 @@ MainWindow::closeProjectInteractive()
     {
     case SAVE:
         if (!Utils::overwritingRename(
-                    backup_file_path, m_projectFile))
+            backup_file_path, m_projectFile))
         {
             QMessageBox::warning(
                 this, tr("Error"),
@@ -2350,54 +2374,57 @@ MainWindow::createCompositeTask(
     if (last_filter_idx >= m_ptrStages->outputFilterIdx())
     {
         output_task = m_ptrStages->outputFilter()->createTask(
-                          page.id(), m_ptrThumbnailCache, m_outFileNameGen, batch, debug
-                      );
+            page.id(), m_ptrThumbnailCache, m_outFileNameGen, batch, debug
+        );
         debug = false;
     }
     if (last_filter_idx >= m_ptrStages->pageLayoutFilterIdx())
     {
         page_layout_task = m_ptrStages->pageLayoutFilter()->createTask(
-                               page.id(), output_task, batch, debug
-                           );
+            page.id(), output_task, batch, debug
+        );
         debug = false;
     }
     if (last_filter_idx >= m_ptrStages->selectContentFilterIdx())
     {
         select_content_task = m_ptrStages->selectContentFilter()->createTask(
-                                  page.id(), page_layout_task, batch, debug
-                              );
+            page.id(), page_layout_task, batch, debug
+        );
         debug = false;
     }
     if (last_filter_idx >= m_ptrStages->deskewFilterIdx())
     {
         deskew_task = m_ptrStages->deskewFilter()->createTask(
-                          page.id(), select_content_task, batch, debug
-                      );
+            page.id(), select_content_task, batch, debug
+        );
         debug = false;
     }
     if (last_filter_idx >= m_ptrStages->pageSplitFilterIdx())
     {
         page_split_task = m_ptrStages->pageSplitFilter()->createTask(
-                              page, deskew_task, batch, debug
-                          );
+            page, deskew_task, batch, debug
+        );
         debug = false;
     }
     if (last_filter_idx >= m_ptrStages->fixOrientationFilterIdx())
     {
         fix_orientation_task = m_ptrStages->fixOrientationFilter()->createTask(
-                                   page.id(), page_split_task, batch
-                               );
+            page.id(), page_split_task, batch
+        );
         debug = false;
     }
     assert(fix_orientation_task);
 
     return BackgroundTaskPtr(
-               new LoadFileTask(
-                   batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE,
-                   page, m_pAccelerationProvider->getOperations(),
-                   m_ptrThumbnailCache, m_ptrPages, fix_orientation_task
-               )
-           );
+        new LoadFileTask(
+            batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE,
+            page,
+            m_pAccelerationProvider->getOperations(),
+            m_ptrThumbnailCache,
+            m_ptrPages,
+            fix_orientation_task
+        )
+    );
 }
 
 IntrusivePtr<CompositeCacheDrivenTask>

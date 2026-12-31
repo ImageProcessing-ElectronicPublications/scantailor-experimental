@@ -1561,7 +1561,7 @@ OutputGenerator::morphologicalSmoothInPlace(
     float const dpi_k = dpi / 300.0f;
 
     unsigned int sized = (int)(coef * dpi_k + 0.5);
-    unsigned int sizem = 3 + sized + sized;
+    unsigned int sizem = 3 + sized;
 
     // When removing black noise, remove small ones first.
 
@@ -1632,9 +1632,9 @@ OutputGenerator::morphologicalSmoothInPlace(
     }
 
     BinaryImage bin_img_x3 = binarizeScale3x(bin_img);
-    BinaryImage bin_img_x3o(openBrick(bin_img_x3, QSize(sizem, sizem)));
-    bin_img_x3 = closeBrick(bin_img_x3o, QSize(sizem, sizem));
-    bin_img_x3o.release(); // Save memory.
+    BinaryImage bin_img_x3c(closeBrick(bin_img_x3, QSize(sizem, sizem)));
+    bin_img_x3 = openBrick(bin_img_x3c, QSize(sizem, sizem));
+    bin_img_x3c.release(); // Save memory.
     accel_ops->hitMissReplaceInPlace(bin_img_x3, WHITE, patterns);
     bin_img = binarizeScale3xReduce(bin_img_x3);
     bin_img_x3.release(); // Save memory.

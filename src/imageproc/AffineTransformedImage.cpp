@@ -16,10 +16,10 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "AffineTransformedImage.h"
-#include <QSize>
-#include <cmath>
 #include <assert.h>
+#include <cmath>
+#include <QSize>
+#include "AffineTransformedImage.h"
 
 namespace imageproc
 {

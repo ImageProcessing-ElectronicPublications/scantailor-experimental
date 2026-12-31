@@ -16,11 +16,11 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "BlockCache.h"
-#include "AffineTransform.h"
-#include "GrayImage.h"
-#include "ColorMixer.h"
-#include "BadAllocIfNull.h"
+#include <stdint.h>
+#include <math.h>
+#include <assert.h>
+#include <stdexcept>
+#include <algorithm>
 #include <QImage>
 #include <QRect>
 #include <QSizeF>
@@ -30,11 +30,11 @@
 #include <QTransform>
 #include <QtGlobal>
 #include <QDebug>
-#include <stdexcept>
-#include <algorithm>
-#include <stdint.h>
-#include <math.h>
-#include <assert.h>
+#include "BlockCache.h"
+#include "AffineTransform.h"
+#include "GrayImage.h"
+#include "ColorMixer.h"
+#include "BadAllocIfNull.h"
 
 namespace imageproc
 {
@@ -76,9 +76,9 @@ static QSizeF calcSrcUnitSize(QTransform const& xform, QSizeF const& min)
 
     QSizeF const min32(min * 32.0);
     return QSizeF(
-               std::max(min32.width(), double(width)),
-               std::max(min32.height(), double(height))
-           );
+        std::max(min32.width(), double(width)),
+        std::max(min32.height(), double(height))
+    );
 }
 
 // A multiply by a rounded-up reciprocal is exact for these small sums and avoids a slow div for each pixel.
@@ -86,7 +86,9 @@ class SmallDivider
 {
 public:
     explicit SmallDivider(unsigned divisor)
-        : m_half(divisor >> 1), m_mul(((uint64_t(1) << 32) + divisor - 1) / divisor) {}
+        : m_half(divisor >> 1)
+        , m_mul(((uint64_t(1) << 32) + divisor - 1) / divisor)
+    {}
 
     unsigned roundedDiv(unsigned sum) const
     {
@@ -105,8 +107,16 @@ struct QuadMixer
     enum { enabled = 0 };
 
     template<typename StorageUnit>
-    static StorageUnit mix(StorageUnit const*, StorageUnit const*, int, int,
-                           unsigned, unsigned, unsigned, unsigned, SmallDivider const&)
+    static StorageUnit mix(
+        StorageUnit const*,
+        StorageUnit const*,
+        int,
+        int,
+        unsigned,
+        unsigned,
+        unsigned,
+        unsigned,
+        SmallDivider const&)
     {
         return StorageUnit();
     }
@@ -117,11 +127,20 @@ struct QuadMixer<GrayColorMixer<uint32_t>>
 {
     enum { enabled = 1 };
 
-    static uint8_t mix(uint8_t const* top, uint8_t const* bottom, int left, int right,
-                       unsigned wl, unsigned wr, unsigned wt, unsigned wb, SmallDivider const& divider)
+    static uint8_t mix(
+        uint8_t const* top,
+        uint8_t const* bottom,
+        int left,
+        int right,
+        unsigned wl,
+        unsigned wr,
+        unsigned wt,
+        unsigned wb,
+        SmallDivider const& divider)
     {
-        unsigned const sum = (top[left] * wl + top[right] * wr) * wt
-                             + (bottom[left] * wl + bottom[right] * wr) * wb;
+        unsigned const sum =
+            (top[left] * wl + top[right] * wr) * wt
+            + (bottom[left] * wl + bottom[right] * wr) * wb;
         return static_cast<uint8_t>(divider.roundedDiv(sum));
     }
 };
@@ -131,16 +150,34 @@ struct QuadMixer<RgbColorMixer<uint32_t>>
 {
     enum { enabled = 1 };
 
-    static unsigned channel(uint32_t tl, uint32_t tr, uint32_t bl, uint32_t br, int shift,
-                            unsigned wl, unsigned wr, unsigned wt, unsigned wb, SmallDivider const& divider)
+    static unsigned channel(
+        uint32_t tl,
+        uint32_t tr,
+        uint32_t bl,
+        uint32_t br,
+        int shift,
+        unsigned wl,
+        unsigned wr,
+        unsigned wt,
+        unsigned wb,
+        SmallDivider const& divider)
     {
-        unsigned const sum = (((tl >> shift) & 0xFF) * wl + ((tr >> shift) & 0xFF) * wr) * wt
-                             + (((bl >> shift) & 0xFF) * wl + ((br >> shift) & 0xFF) * wr) * wb;
+        unsigned const sum =
+            (((tl >> shift) & 0xFF) * wl + ((tr >> shift) & 0xFF) * wr) * wt
+            + (((bl >> shift) & 0xFF) * wl + ((br >> shift) & 0xFF) * wr) * wb;
         return divider.roundedDiv(sum);
     }
 
-    static uint32_t mix(uint32_t const* top, uint32_t const* bottom, int left, int right,
-                        unsigned wl, unsigned wr, unsigned wt, unsigned wb, SmallDivider const& divider)
+    static uint32_t mix(
+        uint32_t const* top,
+        uint32_t const* bottom,
+        int left,
+        int right,
+        unsigned wl,
+        unsigned wr,
+        unsigned wt,
+        unsigned wb,
+        SmallDivider const& divider)
     {
         uint32_t const tl = top[left];
         uint32_t const tr = top[right];
@@ -155,9 +192,15 @@ struct QuadMixer<RgbColorMixer<uint32_t>>
 
 template<typename StorageUnit, typename Mixer>
 static void affineTransformGeneric(
-    StorageUnit const* const src_data, int const src_stride, QSize const src_size,
-    StorageUnit* const dst_data, int const dst_stride, QTransform const& xform,
-    QRect const& dst_rect, StorageUnit const outside_color, int const outside_flags,
+    StorageUnit const* const src_data,
+    int const src_stride,
+    QSize const src_size,
+    StorageUnit* const dst_data,
+    int const dst_stride,
+    QTransform const& xform,
+    QRect const& dst_rect,
+    StorageUnit const outside_color,
+    int const outside_flags,
     QSizeF const& min_mapping_area)
 {
     int const sw = src_size.width();
@@ -212,9 +255,16 @@ static void affineTransformGeneric(
                 StorageUnit const* const top_line = src_data + (size_t)src_top * (size_t)src_stride;
                 StorageUnit const* const bottom_line = src_data + (size_t)src_bottom * (size_t)src_stride;
                 dst_line[dx] = QuadMixer<Mixer>::mix(
-                                   top_line, bottom_line, src_left, src_right,
-                                   wl, src32_unit_w - wl, wt, src32_unit_h - wt, quad_divider
-                               );
+                    top_line,
+                    bottom_line,
+                    src_left,
+                    src_right,
+                    wl,
+                    src32_unit_w - wl,
+                    wt,
+                    src32_unit_h - wt,
+                    quad_divider
+                );
                 continue;
             }
 
@@ -229,7 +279,10 @@ static void affineTransformGeneric(
                 {
                     int const src_x = qBound<int>(0, (src_left + src_right) >> 1, sw - 1);
                     int const src_y = qBound<int>(0, (src_top + src_bottom) >> 1, sh - 1);
-                    if ((SIZE_MAX - (size_t)src_x) / (size_t)src_stride < (size_t)src_y) throw std::out_of_range("affineTransformGeneric");
+                    if ((SIZE_MAX - (size_t)src_x) / (size_t)src_stride < (size_t)src_y)
+                    {
+                        throw std::out_of_range("affineTransformGeneric");
+                    }
                     dst_line[dx] = src_data[(size_t)src_y * (size_t)src_stride + (size_t)src_x];
                 }
                 continue;
@@ -320,13 +373,19 @@ static void affineTransformGeneric(
                 {
                     int const src_x = qBound<int>(0, (src_left + src_right) >> 1, sw - 1);
                     int const src_y = qBound<int>(0, (src_top + src_bottom) >> 1, sh - 1);
-                    if ((SIZE_MAX - (size_t)src_x) / (size_t)src_stride < (size_t)src_y) throw std::out_of_range("affineTransformGeneric");
+                    if ((SIZE_MAX - (size_t)src_x) / (size_t)src_stride < (size_t)src_y)
+                    {
+                        throw std::out_of_range("affineTransformGeneric");
+                    }
                     dst_line[dx] = src_data[(size_t)src_y * (size_t)src_stride + (size_t)src_x];
                 }
                 continue;
             }
 
-            if (SIZE_MAX / (size_t)src_stride < (size_t)src_top) throw std::out_of_range("affineTransformGeneric");
+            if (SIZE_MAX / (size_t)src_stride < (size_t)src_top)
+            {
+                throw std::out_of_range("affineTransformGeneric");
+            }
             StorageUnit const* src_line = &src_data[(size_t)src_top * (size_t)src_stride];
 
             if (src_top == src_bottom)
@@ -444,8 +503,10 @@ static void affineTransformGeneric(
 } // anonymous namespace
 
 QImage affineTransform(
-    QImage const& src, QTransform const& xform,
-    QRect const& dst_rect, OutsidePixels const outside_pixels,
+    QImage const& src,
+    QTransform const& xform,
+    QRect const& dst_rect,
+    OutsidePixels const outside_pixels,
     QSizeF const& min_mapping_area)
 {
     if (src.isNull() || dst_rect.isEmpty())
@@ -482,11 +543,17 @@ QImage affineTransform(
 
             typedef uint32_t AccumType;
             affineTransformGeneric<uint8_t, GrayColorMixer<AccumType>>(
-                        gray_src.data(), gray_src.stride(), src.size(),
-                        gray_dst.data(), gray_dst.stride(), xform, dst_rect,
-                        outside_pixels.grayLevel(), outside_pixels.flags(),
-                        min_mapping_area
-                    );
+                gray_src.data(),
+                gray_src.stride(),
+                src.size(),
+                gray_dst.data(),
+                gray_dst.stride(),
+                xform,
+                dst_rect,
+                outside_pixels.grayLevel(),
+                outside_pixels.flags(),
+                min_mapping_area
+            );
 
             return gray_dst;
         }
@@ -502,10 +569,17 @@ QImage affineTransform(
 
             typedef uint32_t AccumType;
             affineTransformGeneric<uint32_t, RgbColorMixer<AccumType>>(
-                        (uint32_t const*)src_rgb32.bits(), src_rgb32.bytesPerLine() / 4, src_rgb32.size(),
-                        (uint32_t*)dst.bits(), dst.bytesPerLine() / 4, xform, dst_rect,
-                        outside_pixels.rgb(), outside_pixels.flags(), min_mapping_area
-                    );
+                (uint32_t const*)src_rgb32.bits(),
+                src_rgb32.bytesPerLine() / 4,
+                src_rgb32.size(),
+                (uint32_t*)dst.bits(),
+                dst.bytesPerLine() / 4,
+                xform,
+                dst_rect,
+                outside_pixels.rgb(),
+                outside_pixels.flags(),
+                min_mapping_area
+            );
             return dst;
         }
         else
@@ -523,19 +597,27 @@ QImage affineTransform(
              */
             typedef float AccumType;
             affineTransformGeneric<uint32_t, ArgbColorMixer<AccumType>>(
-                        (uint32_t const*)src_argb32.bits(),
-                        src_argb32.bytesPerLine() / 4, src_argb32.size(),
-                        (uint32_t*)dst.bits(), dst.bytesPerLine() / 4, xform, dst_rect,
-                        outside_pixels.rgba(), outside_pixels.flags(), min_mapping_area
-                    );
+                (uint32_t const*)src_argb32.bits(),
+                src_argb32.bytesPerLine() / 4,
+                src_argb32.size(),
+                (uint32_t*)dst.bits(),
+                dst.bytesPerLine() / 4,
+                xform,
+                dst_rect,
+                outside_pixels.rgba(),
+                outside_pixels.flags(),
+                min_mapping_area
+            );
             return dst;
         }
     }
 }
 
 GrayImage affineTransformToGray(
-    QImage const& src, QTransform const& xform,
-    QRect const& dst_rect, OutsidePixels const outside_pixels,
+    QImage const& src,
+    QTransform const& xform,
+    QRect const& dst_rect,
+    OutsidePixels const outside_pixels,
     QSizeF const& min_mapping_area)
 {
     if (src.isNull() || dst_rect.isEmpty())
@@ -558,11 +640,17 @@ GrayImage affineTransformToGray(
 
     typedef unsigned AccumType;
     affineTransformGeneric<uint8_t, GrayColorMixer<AccumType>>(
-                gray_src.data(), gray_src.stride(), gray_src.size(),
-                dst.data(), dst.stride(), xform, dst_rect,
-                outside_pixels.grayLevel(), outside_pixels.flags(),
-                min_mapping_area
-            );
+        gray_src.data(),
+        gray_src.stride(),
+        gray_src.size(),
+        dst.data(),
+        dst.stride(),
+        xform,
+        dst_rect,
+        outside_pixels.grayLevel(),
+        outside_pixels.flags(),
+        min_mapping_area
+    );
 
     return dst;
 }

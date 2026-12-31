@@ -742,6 +742,36 @@ To determine it, run batch processing at &quot;Select Content&quot; or &quot;Pag
         <translation>Вставить сюда ...</translation>
     </message>
     <message>
+        <location filename="../MainWindow.cpp" line="1100"/>
+        <source>Select pages</source>
+        <translation>Выбор страниц</translation>
+    </message>
+    <message>
+        <location filename="../MainWindow.cpp" line="1100"/>
+        <source>All pages</source>
+        <translation>Все страницы</translation>
+    </message>
+    <message>
+        <location filename="../MainWindow.cpp" line="1100"/>
+        <source>This page and the following ones</source>
+        <translation>Эта страница и все последующие</translation>
+    </message>
+    <message>
+        <location filename="../MainWindow.cpp" line="1100"/>
+        <source>Every other page</source>
+        <translation>Каждая вторая страница</translation>
+    </message>
+    <message>
+        <location filename="../MainWindow.cpp" line="1100"/>
+        <source>Invert selection</source>
+        <translation>Обратный выбор</translation>
+    </message>
+    <message>
+        <location filename="../MainWindow.cpp" line="1100"/>
+        <source>Only this page</source>
+        <translation>Только эта страница</translation>
+    </message>
+    <message>
         <location filename="../MainWindow.cpp" line="1557"/>
         <source>Unable to open the project file.</source>
         <translation>Не удалось открыть файл проекта.</translation>

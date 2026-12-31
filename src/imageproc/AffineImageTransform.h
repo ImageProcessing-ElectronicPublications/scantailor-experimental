@@ -19,16 +19,16 @@
 #ifndef IMAGEPROC_AFFINE_IMAGE_TRANSFORM_H_
 #define IMAGEPROC_AFFINE_IMAGE_TRANSFORM_H_
 
-#include "imageproc_config.h"
-#include "AbstractImageTransform.h"
+#include <memory>
+#include <functional>
 #include <QImage>
 #include <QTransform>
 #include <QPolygonF>
 #include <QSize>
 #include <Qt>
 #include <QtGlobal>
-#include <memory>
-#include <functional>
+#include "imageproc_config.h"
+#include "AbstractImageTransform.h"
 
 class QPointF;
 class QSizeF;
@@ -108,14 +108,17 @@ public:
     AffineImageTransform adjusted(T adjuster) const;
 
     virtual AffineTransformedImage toAffine(
-        QImage const& image, QColor const& outside_color,
+        QImage const& image,
+        QColor const& outside_color,
         std::shared_ptr<AcceleratableOperations> const& accel_ops) const;
 
     virtual AffineImageTransform toAffine() const;
 
-    virtual QImage materialize(QImage const& image,
-                               QRect const& target_rect, QColor const& outside_color,
-                               std::shared_ptr<AcceleratableOperations> const& accel_ops) const;
+    virtual QImage materialize(
+        QImage const& image,
+        QRect const& target_rect,
+        QColor const& outside_color,
+        std::shared_ptr<AcceleratableOperations> const& accel_ops) const;
 
     virtual std::function<QPointF(QPointF const&)> forwardMapper() const;
 

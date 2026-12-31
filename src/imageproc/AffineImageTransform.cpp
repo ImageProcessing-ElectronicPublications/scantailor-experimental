@@ -16,17 +16,17 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "AffineImageTransform.h"
-#include "AffineTransformedImage.h"
-#include "AffineTransform.h"
-#include "RoundingHasher.h"
+#include <assert.h>
 #include <QSizeF>
 #include <QRectF>
 #include <QLineF>
 #include <QPointF>
 #include <QString>
 #include <QCryptographicHash>
-#include <assert.h>
+#include "AffineImageTransform.h"
+#include "AffineTransformedImage.h"
+#include "AffineTransform.h"
+#include "RoundingHasher.h"
 
 namespace imageproc
 {
@@ -88,7 +88,8 @@ AffineImageTransform::adjustForScaledOrigImage(QSize const& orig_size)
 
 void
 AffineImageTransform::translateSoThatPointBecomes(
-    QPointF const& transformed_pt, QPointF const& target_pos)
+    QPointF const& transformed_pt,
+    QPointF const& target_pos)
 {
     QPointF const delta(target_pos - transformed_pt);
     QTransform translation;
@@ -128,8 +129,10 @@ AffineImageTransform::rotate(double degrees)
 }
 
 AffineTransformedImage
-AffineImageTransform::toAffine(QImage const& image, QColor const& /*outside_color*/,
-                               std::shared_ptr<AcceleratableOperations> const& /*accel_ops*/) const
+AffineImageTransform::toAffine(
+    QImage const& image,
+    QColor const& /*outside_color*/,
+    std::shared_ptr<AcceleratableOperations> const& /*accel_ops*/) const
 {
     assert(!image.isNull());
     assert(image.size() == m_origSize);
@@ -143,17 +146,21 @@ AffineImageTransform::toAffine() const
 }
 
 QImage
-AffineImageTransform::materialize(QImage const& image,
-                                  QRect const& target_rect, QColor const& outside_color,
-                                  std::shared_ptr<AcceleratableOperations> const& accel_ops) const
+AffineImageTransform::materialize(
+    QImage const& image,
+    QRect const& target_rect,
+    QColor const& outside_color,
+    std::shared_ptr<AcceleratableOperations> const& accel_ops) const
 {
     assert(!image.isNull());
     assert(!target_rect.isEmpty());
 
     return accel_ops->affineTransform(
-               image, m_transform, target_rect,
-               imageproc::OutsidePixels::assumeColor(outside_color)
-           );
+        image,
+        m_transform,
+        target_rect,
+        imageproc::OutsidePixels::assumeColor(outside_color)
+    );
 }
 
 std::function<QPointF(QPointF const&)>
